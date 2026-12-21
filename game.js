@@ -1000,34 +1000,27 @@
     ctx.globalAlpha = alpha;
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.translate(-cx, -cy);
-    const R = Math.min(r.w, r.h) * 0.3, faceH = r.h * 0.7, layer = (r.h - faceH) / 3;
-    if (ring) { rr(r.x - 3.5, r.y - 3.5, r.w + 7, r.h + 7, R + 3); ctx.fillStyle = '#fff'; ctx.fill(); }
-    // sombra no chão
-    ctx.fillStyle = 'rgba(40,20,5,.3)'; rr(r.x + 2, r.y + 5, r.w, r.h, R); ctx.fill();
-    // fichas de baixo (da mais funda para a de cima)
-    for (let k = 3; k >= 1; k--) {
-      const y = r.y + layer * k;
-      rr(r.x, y, r.w, faceH, R); ctx.fillStyle = shade(col, -0.25 - k * 0.07); ctx.fill();
-      ctx.lineWidth = 1; ctx.strokeStyle = shade(col, -0.6); ctx.stroke();
-    }
-    // face de cima
-    const g = ctx.createLinearGradient(0, r.y, 0, r.y + faceH);
-    g.addColorStop(0, shade(col, 0.2)); g.addColorStop(1, shade(col, -0.06));
-    rr(r.x, r.y, r.w, faceH, R); ctx.fillStyle = g; ctx.fill();
-    ctx.lineWidth = 1.2; ctx.strokeStyle = shade(col, -0.5); ctx.stroke();
-    // aro interno (borda da ficha)
-    rr(r.x + r.w * 0.09, r.y + faceH * 0.12, r.w * 0.82, faceH * 0.76, R * 0.75);
-    ctx.lineWidth = Math.max(1.5, r.h * 0.035); ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.stroke();
-    // brilho
-    rr(r.x + r.w * 0.16, r.y + faceH * 0.06, r.w * 0.4, faceH * 0.14, faceH * 0.07); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fill();
-    // número
+    // Ficha lisa quadrada (mesmo estilo dos cubos do pano): cor chapada, base mais escura
+    // embaixo (espessura), filete de luz em cima. Sem contornos, aro ou anel branco.
+    // A caixa da frente (que dá para tocar) fica levemente erguida.
+    const lift = ring ? Math.max(2, r.h * 0.09) : 0;
+    const X = r.x, Y = r.y - lift, Wd = r.w, Ht = r.h;
+    const R = Math.min(Wd, Ht) * 0.22, lip = Math.max(3, Ht * 0.15), hl = Math.max(2, Ht * 0.07);
+    ctx.fillStyle = 'rgba(60,30,10,' + (ring ? .3 : .24) + ')'; rr(X + 1, Y + 3 + lift, Wd, Ht, R); ctx.fill();
+    rr(X, Y, Wd, Ht, R); ctx.fillStyle = shade(col, -0.35); ctx.fill();          // espessura
+    rr(X, Y, Wd, Ht - lip, R); ctx.fillStyle = col; ctx.fill();                   // face
+    ctx.save(); rr(X, Y, Wd, Ht - lip, R); ctx.clip();
+    ctx.fillStyle = shade(col, 0.25); ctx.fillRect(X, Y, Wd, hl);                 // luz em cima
+    ctx.restore();
+    // número: branco; escuro (tom da própria cor) quando a ficha é clara
     const text = hidden ? '?' : String(label);
-    const fs = Math.round(Math.min(faceH * 0.62, r.w * (text.length > 2 ? 0.34 : text.length > 1 ? 0.44 : 0.6)));
+    const faceH = Ht - lip;
+    const fs = Math.round(Math.min(faceH * 0.66, Wd * (text.length > 2 ? 0.36 : text.length > 1 ? 0.46 : 0.6)));
+    const n = parseInt(col.slice(1), 16), light = 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255) > 170;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `900 ${fs}px system-ui, sans-serif`;
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(3, fs * 0.22); ctx.strokeStyle = 'rgba(25,15,8,.8)'; ctx.strokeText(text, cx, r.y + faceH / 2 + 1);
-    ctx.fillStyle = '#fff'; ctx.fillText(text, cx, r.y + faceH / 2 + 1);
+    ctx.fillStyle = light ? shade(col, -0.65) : '#fff';
+    ctx.fillText(text, cx, Y + faceH / 2 + 1);
     ctx.restore();
   }
 
