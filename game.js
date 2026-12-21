@@ -639,14 +639,17 @@
       buttons: [
         { label: '📺 Continuar (esvazia 1 caixa)', cls: 'ad', onClick: async () => {
           hideModal();
-          if (await ad('perdeu_continuar')) continueAfterLose();
-          else lose();
+          const st = S;                       // a fase pode ter mudado enquanto o vídeo passava
+          const ok = await ad('perdeu_continuar');
+          if (S !== st || !S || screen !== 'game') return;
+          if (ok) continueAfterLose(); else lose();
         } },
         { label: `Tentar de novo (−1 ❤️)`, onClick: async () => {
           hideModal();
           loseLife();
-          await Ads.maybeInterstitial('tentar_de_novo', S.n);
-          playLevel(S.n);
+          const n = S.n;
+          await Ads.maybeInterstitial('tentar_de_novo', n);
+          playLevel(n);
         } },
         { label: 'Voltar ao início (−1 ❤️)', cls: 'ghost', onClick: () => { hideModal(); loseLife(); goHub(); } },
       ],
@@ -732,7 +735,8 @@
     const btns = [
       { label: '📺 Assistir e liberar vaga', cls: 'ad', onClick: async () => {
         hideModal();
-        if (await ad('vaga_bloqueada') && S.slots.length < S.maxSlots) { S.slots.push(null); layout(); toast('+1 vaga!', 1000); }
+        const st = S;
+        if (await ad('vaga_bloqueada') && S === st && S && S.slots.length < S.maxSlots) { S.slots.push(null); layout(); toast('+1 vaga!', 1000); }
       } },
     ];
     if (save.boosters.slot > 0) btns.push({ label: `Usar booster (tenho ${save.boosters.slot})`, onClick: () => { hideModal(); useBooster('slot'); } });
