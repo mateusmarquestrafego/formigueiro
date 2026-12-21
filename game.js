@@ -241,10 +241,21 @@
       if (!idxs) { compactSlots(); idxs = run() || []; }
     }
     group.forEach((b, n) => {
-      for (const col of S.columns) { const j = col.indexOf(b); if (j >= 0) col.splice(j, 1); }
+      let from = null;
+      S.columns.forEach((col, ci) => {
+        const j = col.indexOf(b); if (j < 0) return;
+        if (!S.dry) {
+          const r = queueRect(ci, j); from = { x: r.x, y: Math.min(r.y, L.qClip - r.h * 0.5), w: r.w, h: r.h };
+          // as caixas de baixo sobem com um deslize (em vez de pular de lugar)
+          col.shiftK = j; col.shiftY = (col.shiftY || 0) + L.boxH + 6;
+        }
+        col.splice(j, 1);
+      });
       b.hidden = false;
       const idx = idxs.length ? idxs[n] : S.slots.findIndex(s => !s);
-      S.slots[idx] = { box: b, home: b.count, cd: 0.2 + n * 0.1, pop: 1 };
+      S.slots[idx] = { box: b, home: b.count, cd: 0.2 + n * 0.1, pop: 0 };
+      // voo da fila até a vaga: sobe num arco, gira de leve e cai com um quique
+      if (from) { S.slots[idx].fly = { ...from, t: -n * 0.05, rot: (Math.random() - 0.5) * 0.5 }; S.slots[idx].cd += FLY_T; }
     });
     sfx('place');
     if (!S.dry && !save.tutorialDone) { save.tutorialDone = true; persist(); }
@@ -759,8 +770,19 @@
     S.shake = 0.25; sfx('place'); toast('Fila embaralhada!', 900);
   }
 
+  const FLY_T = 0.34, LAND_T = 0.3;
   function slotPopFx() { if (S) S.fx.push({ type: 'slot', i: S.slots.length - 1, t: 0, dur: 0.6 }); }
   function updateFx(dt) {
+    for (const sl of S.slots) if (sl && sl.fly) {
+      const was = sl.fly.t; sl.fly.t += dt;
+      if (was < FLY_T && sl.fly.t >= FLY_T && !sl.hooked) {
+        const r = slotRect(S.slots.indexOf(sl));
+        for (let k = 0; k < 7; k++) S.parts.push({ x: r.x + r.w * (0.1 + Math.random() * 0.8), y: r.y + r.h, vx: (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 60, life: 0.7, col: 'rgba(255,243,221,.9)', s: 3 + Math.random() * 3 });
+        sfx('tap');
+      }
+      if (sl.fly.t >= FLY_T + LAND_T) sl.fly = null;
+    }
+    for (const col of S.columns) if (col.shiftY) { col.shiftY *= Math.max(0, 1 - dt * 14); if (col.shiftY < 0.5) col.shiftY = 0; }
     for (let i = S.fx.length - 1; i >= 0; i--) {
       const f = S.fx[i]; f.t += dt;
       if (f.t >= f.dur) { if (f.type === 'hook') f.items.forEach(it => { it.s.hooked = false; it.s.pop = 1; }); S.fx.splice(i, 1); }
@@ -807,7 +829,7 @@
           if (placeBox(c, kk)) {
             save.boosters.grab--; persist(); closeHook();
             const items = [];
-            S.slots.forEach((sl, i) => { if (sl && from.has(sl.box)) { sl.hooked = true; sl.cd += 0.9; items.push({ s: sl, i, from: from.get(sl.box) }); } });
+            S.slots.forEach((sl, i) => { if (sl && from.has(sl.box)) { sl.hooked = true; sl.fly = null; sl.cd += 0.9; items.push({ s: sl, i, from: from.get(sl.box) }); } });
             S.fx.push({ type: 'hook', t: 0, dur: 0.9, items });
           }
       }
@@ -1443,6 +1465,26 @@
       const s = S.slots[i]; if (!s || s.hooked) return;
       const waiting = s.home > 0 && (s.wait || 0) > 0.6 && S.ants.every(a => a.box !== s.box);
       const r = slotBox(i);
+      if (s.fly) {
+        const f = s.fly, label = s.home > 0 ? s.home : '✓';
+        if (f.t < FLY_T) {
+          const u = Math.max(0, f.t) / FLY_T, e = 1 - Math.pow(1 - u, 3);
+          const sx = f.x + (f.w - r.w) / 2, sy = f.y + (f.h - r.h) / 2;
+          const x = sx + (r.x - sx) * e, y = sy + (r.y - sy) * e - Math.sin(u * Math.PI) * Math.min(70, 30 + Math.abs(sy - r.y) * 0.25);
+          const sc = 1 + Math.sin(u * Math.PI) * 0.18;
+          ctx.save(); ctx.translate(x + r.w / 2, y + r.h / 2); ctx.rotate(f.rot * Math.sin(u * Math.PI)); ctx.scale(sc, sc);
+          ctx.fillStyle = 'rgba(40,20,5,.18)'; rr(-r.w / 2 + 4, -r.h / 2 + 10, r.w, r.h, r.w * 0.22); ctx.fill();
+          drawBox({ x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h }, s.box, label, false, 1, 1);
+          ctx.restore();
+          return;
+        }
+        // aterrissa: amassa e volta (âncora na base da vaga)
+        const v = (f.t - FLY_T) / LAND_T, q = Math.sin(v * Math.PI * 2.2) * Math.exp(-v * 4) * 0.2;
+        ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h); ctx.scale(1 + q, 1 - q); ctx.translate(-(r.x + r.w / 2), -(r.y + r.h));
+        drawBox(r, s.box, label, false, 1, 1);
+        ctx.restore();
+        return;
+      }
       drawBox(r, s.box, s.home > 0 ? s.home : '✓', false, waiting ? 0.6 : 1, 1 + s.pop * 0.08);
       // esperando: nenhum bloco dessa cor alcançável agora (outra cor precisa abrir caminho)
       if (waiting) {
@@ -1455,12 +1497,14 @@
     const slotGroups = new Map();
     S.slots.forEach((o, i) => { if (o && o.box.group != null) { if (!slotGroups.has(o.box.group)) slotGroups.set(o.box.group, []); slotGroups.get(o.box.group).push(i); } });
     for (let i = 0; i < S.slots.length; i++) drawSlot(i);
-    for (const [gid, idxs] of slotGroups) for (let n = 1; n < idxs.length; n++) drawLink(slotBox(idxs[n - 1]), slotBox(idxs[n]), gid, S.colors[S.slots[idxs[n - 1]].box.color], S.colors[S.slots[idxs[n]].box.color]);
+    const flying = i => { const o = S.slots[i]; return o.hooked || (o.fly && o.fly.t < FLY_T); };
+    for (const [gid, idxs] of slotGroups) for (let n = 1; n < idxs.length; n++) if (!flying(idxs[n - 1]) && !flying(idxs[n])) drawLink(slotBox(idxs[n - 1]), slotBox(idxs[n]), gid, S.colors[S.slots[idxs[n - 1]].box.color], S.colors[S.slots[idxs[n]].box.color]);
 
     ctx.save();
     ctx.beginPath(); ctx.rect(L.ox - 10, L.qy - 12, L.vw + 20, L.qClip - L.qy + 12); ctx.clip();
     const qBox = (c, k) => {
       const r = queueRect(c, k), box = S.columns[c][k], front = k === 0;
+      const cl = S.columns[c]; if (cl.shiftY && k >= cl.shiftK) r.y += cl.shiftY;
       const sh = box.shuf;
       if (sh && sh.t < 0.42) {
         // embaralhando: sai do lugar antigo girando e encolhendo, e cai no novo
