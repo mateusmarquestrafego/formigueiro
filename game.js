@@ -16,11 +16,11 @@
   const AUTO_MULT = 4;         // fila vazia: acelera sozinho até o fim
   const TURBO_MS = 5 * 60 * 1000;
   const turboLeft = () => Math.max(0, (save.fastUntil || 0) - Date.now());
-  const PRICES = { grab: 60, vacuum: 90, slot: 70 };
-  const BOOSTER_NAMES = { grab: 'Pegar', vacuum: 'Aspirar', slot: 'Vaga extra' };
+  const PRICES = { grab: 60, vacuum: 90, slot: 70, shuffle: 50 };
+  const BOOSTER_NAMES = { grab: 'Gancho', vacuum: 'Aspirar', slot: 'Vaga extra', shuffle: 'Embaralhar' };
   const SAVE_KEY = 'formigueiro_save_v1';
   const DEFAULT_SAVE = {
-    level: 1, coins: 100, boosters: { grab: 1, vacuum: 1, slot: 1 },
+    level: 1, coins: 100, boosters: { grab: 1, vacuum: 1, slot: 1, shuffle: 1 },
     lives: MAX_LIVES, livesAt: 0, sound: true, music: true, speed: 1, tutorialDone: false,
   };
 
@@ -710,8 +710,67 @@
       S.slots.push(null); save.boosters.slot--; persist(); layout(); toast('+1 vaga!', 1000);
       return;
     }
+    if (kind === 'shuffle') { doShuffle(); return; }
+    if (kind === 'grab') { setMode(null); openHook(); return; }
     setMode(kind);
   }
+
+  // embaralhar: mistura TODAS as caixas da fila ao acaso (nem ajuda nem atrapalha).
+  // Cada coluna mantém seu tamanho. Só evita pôr duas caixas do mesmo grupo ligado na
+  // mesma coluna (aí elas nunca chegariam juntas na frente).
+  function doShuffle() {
+    const all = [], lens = S.columns.map(c => c.length);
+    S.columns.forEach(c => c.forEach(b => all.push(b)));
+    if (all.length < 2) { toast('Nada para embaralhar', 1000); return; }
+    let cols = null;
+    for (let t = 0; t < 200 && !cols; t++) {
+      for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+      let p = 0, ok = true;
+      const out = lens.map(n => all.slice(p, (p += n)));
+      for (const col of out) {
+        const seen = new Set();
+        for (const b of col) if (b.group != null) { if (seen.has(b.group)) { ok = false; break; } seen.add(b.group); }
+        if (!ok) break;
+      }
+      if (ok) cols = out;
+    }
+    if (!cols) { toast('Não deu para embaralhar agora', 1200); return; }
+    S.columns = cols.map((n, i) => { n.ax = S.columns[i].ax; return n; });
+    save.boosters.shuffle--; persist();
+    S.shake = 0.25; sfx('place'); toast('Fila embaralhada!', 900);
+  }
+
+  // gancho: abre a lista das caixas de cada coluna (até 6 para baixo) e o jogador
+  // escolhe qualquer uma. Caixa de grupo ligado puxa o grupo todo.
+  const HOOK_DEPTH = 6;
+  const lum = hex => { const n = parseInt(hex.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
+  function openHook() {
+    const wrap = $('#hookCols'); wrap.innerHTML = '';
+    S.columns.forEach((col, c) => {
+      if (!col.length) return;
+      const d = document.createElement('div'); d.className = 'hook-col';
+      col.slice(0, HOOK_DEPTH).forEach((box, k) => {
+        const b = document.createElement('button'), hex = S.colors[box.color];
+        b.className = 'hook-chip' + (box.group != null ? ' link' : '') + (k === 0 ? ' front' : '') + (lum(hex) > 170 ? ' dark' : '');
+        b.style.background = hex; b.textContent = box.count;
+        b.addEventListener('click', () => {
+          if (!S || S.state !== 'play') { closeHook(); return; }
+          const kk = S.columns[c].indexOf(box); if (kk < 0) { closeHook(); return; }
+          if (placeBox(c, kk)) { save.boosters.grab--; persist(); closeHook(); }
+        });
+        d.appendChild(b);
+      });
+      wrap.appendChild(d);
+    });
+    $('#hook').hidden = false; S.paused = true;
+    document.querySelectorAll('#boosters button').forEach(el => el.classList.toggle('active', el.dataset.b === 'grab'));
+  }
+  function closeHook() {
+    $('#hook').hidden = true; if (S) S.paused = false;
+    document.querySelectorAll('#boosters button').forEach(el => el.classList.remove('active'));
+  }
+  $('#hookClose').addEventListener('click', closeHook);
+  $('#hook').addEventListener('click', e => { if (e.target.id === 'hook') closeHook(); });
 
   function offerBooster(kind) {
     const name = BOOSTER_NAMES[kind], price = PRICES[kind];
@@ -749,9 +808,7 @@
     const b = $('#banner');
     if (!m) b.hidden = true;
     else {
-      $('#bannerText').textContent = m === 'grab'
-        ? 'Toque em qualquer caixa da fila'
-        : 'Toque numa caixa: todos os cubos dessa cor somem';
+      $('#bannerText').textContent = 'Toque num cubo do desenho: essa cor some';
       b.hidden = false;
     }
     document.querySelectorAll('#boosters button').forEach(el => el.classList.toggle('active', el.dataset.b === m));
@@ -768,8 +825,13 @@
     for (let i = 0; i < n; i++) {
       if (!inside(slotRect(i), x, y)) continue;
       if (i === S.slots.length) { offerLockedSlot(); return; }
-      const s = S.slots[i];
-      if (s && S.mode === 'vacuum') doVacuum(s.box.color);
+      return;
+    }
+    // aspirar: toca num cubo do DESENHO e todos os cubos dessa cor somem
+    if (S.mode === 'vacuum') {
+      const gx = Math.floor((x - L.bx) / L.cs) - 1, gy = Math.floor((y - L.by) / L.cs) - 1;
+      if (gx >= 0 && gy >= 0 && gx < S.W && gy < S.H && S.grid[gy * S.W + gx] >= 0) doVacuum(S.grid[gy * S.W + gx]);
+      else toast('Toque num cubo do desenho', 1000);
       return;
     }
     for (let c = 0; c < S.columns.length; c++) {
@@ -777,19 +839,15 @@
       for (let k = 0; k < Math.min(L.visible, col.length); k++) {
         if (!inside(queueRect(c, k), x, y)) continue;
         const box = col[k];
-        if (S.mode === 'vacuum') {
-          if (box.hidden && k > 0) { toast('Essa caixa está escondida', 1200); return; }
-          doVacuum(box.color); return;
-        }
-        if (k > 0 && S.mode !== 'grab') { toast('Só a caixa da frente (ou use Pegar)', 1200); return; }
+        if (k > 0) { toast('Só a caixa da frente (ou use o gancho)', 1200); return; }
         // grupo ligado: só sai quando todas as caixas dele estão na frente da fila
         // (o booster Pegar ignora essa regra e puxa o grupo inteiro)
-        if (S.mode !== 'grab' && !groupReady(S.columns, box)) {
+        if (!groupReady(S.columns, box)) {
           S.shake = 0.35; sfx('err');
           toast('Caixas ligadas só saem juntas: libere a frente de todas elas', 1800);
           return;
         }
-        if (placeBox(c, k) && S.mode === 'grab') { save.boosters.grab--; persist(); setMode(null); }
+        placeBox(c, k);
         return;
       }
     }
@@ -1334,10 +1392,6 @@
     const qBox = (c, k) => {
       const r = queueRect(c, k), box = S.columns[c][k], front = k === 0;
       drawBox(r, box, box.count, box.hidden && !front, front ? 1 : 0.92, 1, front);
-      if (k < L.visible && (S.mode === 'grab' || S.mode === 'vacuum')) {
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,200,40,' + (0.5 + 0.4 * Math.sin(S.t * 6)) + ')';
-        rr(r.x - 3, r.y - 3, r.w + 6, r.h + 6, r.h * 0.28); ctx.stroke();
-      }
     };
     // de cima para baixo: a fileira de baixo fica por cima
     const maxK = Math.max(0, ...S.columns.map(c => Math.min(L.visible + 1, c.length)));
@@ -1452,6 +1506,7 @@
     $('#hud').hidden = !on; $('#boosters').hidden = !on;
     $('#hub').hidden = on; $('#tabbar').hidden = on;
     if (on) { $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
+    if (!on) $('#hook').hidden = true;
     $('#winCard').hidden = true;
   }
   function goGame(n) {

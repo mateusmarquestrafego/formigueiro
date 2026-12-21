@@ -119,3 +119,9 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 - A tela Coleção (só pela aba de baixo) lista as 17 categorias com "X de N concluídos" (sem mostrar o total de fases do jogo); ao tocar, abre os desenhos da categoria divididos em álbuns de 15 a 35 (`collectionAlbums` em game.js): concluídos com miniatura, os outros bloqueados (🔒 Fase N).
 - O catálogo cobre as fases 1 a 1000 (ou mais, se o jogador já passou disso).
 - Prêmio por completar categoria: ainda não (a definir).
+
+## Poderes (dentro da fase, só ícone)
+- **Vaga extra**: +1 vaga na fase (até o máximo).
+- **Embaralhar**: mistura todas as caixas da fila ao acaso (`doShuffle`); cada coluna mantém o tamanho e duas caixas do mesmo grupo ligado nunca ficam na mesma coluna.
+- **Gancho**: abre a lista das caixas de cada coluna (até 6 para baixo, `HOOK_DEPTH`) e o jogador escolhe uma; caixa ligada puxa o grupo inteiro.
+- **Aspirar**: toca no poder e depois num cubo do desenho; some com todos os cubos dessa cor e as caixas dela.
