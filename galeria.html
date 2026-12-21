@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Formigueiro: galeria de desenhos</title>
+<style>
+  body { margin: 0; padding: 16px; background: #c48450; font: 14px system-ui, sans-serif; color: #2a1a0c; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 14px; }
+  figure { margin: 0; background: #d9a066; padding: 8px; border-radius: 10px; }
+  figcaption { margin-top: 6px; font-weight: 700; }
+  small { display: block; font-weight: 400; opacity: .8; }
+</style>
+</head>
+<body>
+<h1>Galeria de desenhos (como aparecem nas fases)</h1>
+<div class="grid" id="g"></div>
+<script src="art.js"></script>
+<script src="artgen.js"></script>
+<script src="levels.js"></script>
+<script>
+// desenha cada desenho da lista do mesmo jeito que a fase usa (escala média, acabamento)
+const CS = +(new URLSearchParams(location.search).get('cs') || 9);
+const ONLY = new URLSearchParams(location.search).get('only');
+Object.assign(COLORS, ART_COLORS);
+function cube(c, x, y, s, col) {
+  c.fillStyle = 'rgba(40,30,20,.2)'; c.fillRect(x + 1, y + 1.5, s - 1, s - 1);
+  c.fillStyle = col; c.fillRect(x + .5, y + .5, s - 1, s - 1);
+  c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(x + .5, y + .5, s - 1, Math.max(1, s * .18));
+  c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + .5, y + s * .78, s - 1, s * .2);
+}
+const Q = new URLSearchParams(location.search), DE = +Q.get('de') || 0, ATE = +Q.get('ate') || DE + 39;
+// ?de=22&ate=80 mostra as fases geradas (igual ao jogo); sem isso, a lista feita à mão
+const items = DE ? Array.from({ length: ATE - DE + 1 }, (_, i) => DE + i).map(L => ({ L, cfg: levelConfig(L) }))
+  : ART_ORDER.filter(n => !ONLY || ONLY.split(',').includes(n)).map(name => ({ art: ART_LIBRARY.find(a => a.name === name) }));
+for (const it of items) {
+  let rows, name;
+  if (it.cfg) { rows = it.cfg.rows.slice(2, -2).map(r => r.slice(2, -2)); name = it.L + ' · ' + it.cfg.name; }
+  else {
+    const art = it.art; name = art.name;
+    const base = art.draw(1), bw = base[0].length, bh = base.length;
+    const scale = Math.min((24 + 0.5 * 8) / bw, Math.sqrt(1100 / (bw * bh)));
+    rows = stylizeArt(art.draw(scale), COLORS);
+  }
+  const W = rows[0].length + 4, H = rows.length + 4;
+  const cv = document.createElement('canvas');
+  cv.width = W * CS; cv.height = H * CS;
+  const c = cv.getContext('2d');
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    c.fillStyle = ((x >> 2) + (y >> 2)) % 2 ? '#f6dcdc' : '#fbeaea'; c.fillRect(x * CS, y * CS, CS, CS);
+  }
+  let n = 0; const cols = new Set();
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '.') return; n++; cols.add(ch); cube(c, (x + 2) * CS, (y + 2) * CS, CS, COLORS[ch]); }));
+  const f = document.createElement('figure');
+  f.appendChild(cv);
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = name + `<small>${rows[0].length}×${rows.length} · ${n} blocos · ${cols.size} cores</small>`;
+  f.appendChild(cap);
+  document.getElementById('g').appendChild(f);
+}
+</script>
+</body>
+</html>

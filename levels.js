@@ -1,0 +1,549 @@
+'use strict';
+// ============================================================
+//  Fases: desenhos em pixel art + gerador de caixas que SEMPRE
+//  tem solução.
+// ============================================================
+
+const COLORS = {
+  R: '#e5484d', // vermelho
+  B: '#3e8ef7', // azul
+  G: '#46a758', // verde
+  Y: '#f5c518', // amarelo
+  P: '#8e4ec6', // roxo
+  O: '#f76b15', // laranja
+  W: '#f2efe8', // branco
+  K: '#3a3a48', // grafite
+  S: '#e8b98a', // bege
+  T: '#12a594', // turquesa
+  M: '#e93d82', // rosa
+  N: '#8d5b3e', // marrom
+};
+const PROC_KEYS = ['R', 'B', 'G', 'Y', 'P', 'O', 'T', 'M', 'K', 'N'];
+
+// Desenhos feitos à mão ('.' = vazio). Cada letra é uma cor de COLORS.
+const ARTS = [
+  { name: 'Coração', rows: [
+    '.KKK...KKK.',
+    'KRRRK.KRRRK',
+    'KRWRRKRRRRK',
+    'KRWRRRRRRRK',
+    'KRRRRRRRRRK',
+    '.KRRRRRRRK.',
+    '..KRRRRRK..',
+    '...KRRRK...',
+    '....KRK....',
+    '.....K.....',
+  ] },
+  { name: 'Flor', rows: [
+    '....PPP....',
+    '..PPPPPPP..',
+    '.PPPYYYPPP.',
+    '.PPYYOYYPP.',
+    '.PPYOOOYPP.',
+    '.PPYYOYYPP.',
+    '.PPPYYYPPP.',
+    '..PPPPPPP..',
+    '.....G.....',
+    '..GG.G.GG..',
+    '...GGGGG...',
+    '.....G.....',
+  ] },
+  { name: 'Peixe', rows: [
+    '....BBBBB....',
+    '..BBBBBBBBB.O',
+    '.BBWKBBBBBBOO',
+    'BBBKKBBYBBOOO',
+    'BBBBBBBYBBOOO',
+    '.BBBBBBYBBBOO',
+    '..BBBBBBBBB.O',
+    '....BBBBB....',
+  ] },
+  { name: 'Cogumelo', rows: [
+    '....RRRR....',
+    '..RRRRRRRR..',
+    '.RRWWRRRWWR.',
+    '.RWWWRRRWWR.',
+    'RRRWRRRRRRRR',
+    'RRRRRRWWRRRR',
+    'RWWRRRWWRRWR',
+    '.RRRRRRRRRR.',
+    '....SSSS....',
+    '....KSSK....',
+    '....SSSS....',
+    '...SSSSSS...',
+  ] },
+];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleArr(a, rng) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Desenho simétrico em camadas (as cores de fora precisam sair antes das de dentro).
+function proceduralArt(rng, n, nColors) {
+  // o fundo também é feito de cubos (imagem cheia, sem buracos)
+  const bg = rng() < 0.5 ? 'W' : 'S';
+  const keys = shuffleArr(PROC_KEYS.slice(), rng).slice(0, nColors);
+  const half = Math.ceil(n / 2), c = (n - 1) / 2;
+  const mode = Math.floor(rng() * 3); // 0 círculo, 1 quadrado, 2 losango
+  const cells = [];
+  for (let y = 0; y < n; y++) {
+    cells.push([]);
+    for (let x = 0; x < half; x++) {
+      const dx = Math.abs(x - c) / (c + 0.5), dy = Math.abs(y - c) / (c + 0.5);
+      let d = mode === 0 ? Math.hypot(dx, dy) : mode === 1 ? Math.max(dx, dy) * 0.97 : (dx + dy) * 0.72;
+      d += (rng() - 0.5) * 0.22;
+      let k;
+      if (d > 1.0) k = bg;
+      else {
+        let band = Math.min(nColors - 1, Math.floor(d * nColors));
+        if (rng() < 0.07) band = Math.floor(rng() * nColors);
+        k = keys[nColors - 1 - band];
+      }
+      cells[y].push(k);
+    }
+  }
+  return cells.map(r => {
+    const full = r.slice();
+    for (let x = half; x < n; x++) full.push(r[n - 1 - x]);
+    return full.join('');
+  });
+}
+
+// ------------------------------------------------------------
+//  Dificuldade em ONDAS: sobe com o tempo, mas alterna fases puxadas e fases de
+//  respiro, com alguns "picos" cedo (fase 3, 7...) para surpreender.
+//  Devolve um número de 0 (muito fácil) a 1 (muito difícil).
+// ------------------------------------------------------------
+// Dificuldade sorteada por fase, sem curva nem ordem: a fase 2 pode ser
+// pesadíssima e a 3 tranquila. O sorteio usa o número da fase como semente,
+// então cada fase tem sempre a mesma dificuldade (mesmo jogando de novo).
+// Só a fase 1 é fixa e fácil (tutorial).
+function levelDifficulty(L) {
+  if (L <= 1) return 0.04;
+  const r = mulberry32(L * 104729 + 7);
+  const roll = r(), x = r();
+  if (roll < 0.25) return 0.08 + x * 0.22;   // fácil
+  if (roll < 0.60) return 0.35 + x * 0.25;   // média
+  if (roll < 0.85) return 0.60 + x * 0.25;   // difícil
+  return 0.85 + x * 0.15;                     // muito difícil
+}
+
+// Meta de blocos de cada fase. Começo (até a 20): ~260 a ~700. Depois: no mínimo ~540,
+// crescendo com o tempo até 1200, com variação de uma fase para outra.
+const ART_MAX_W = 46, ART_MAX_H = 42;   // maior desenho pronto (com fundo) que cabe no pano
+function countCubes(rows) { let n = 0; for (const r of rows) for (const ch of r) if (ch !== '.') n++; return n; }
+function targetCubes(L) {
+  const a = mulberry32(L * 92821 + 5)();
+  if (L <= 20) return Math.round(260 + (L - 2) * 16 + a * 140);
+  const base = 540 + Math.min(380, (L - 20) * 0.8);
+  return Math.round(Math.min(1200, base + a * 320));
+}
+
+function levelConfig(L) {
+  if (typeof ART_COLORS !== 'undefined') Object.assign(COLORS, ART_COLORS);
+  const rng = mulberry32(L * 7919 + 13);
+  const D = levelDifficulty(L);
+  let rows, name, theme, styled = false;
+  const lib = typeof ART_LIBRARY !== 'undefined' ? ART_LIBRARY : [];
+  // fase 1: o coração em dobro (cada pixel vira 2x2 cubos) para já ter bastante bloco
+  if (L === 1) { rows = ARTS[0].rows.map(r => r.replace(/K/g, '.')).flatMap(r => { const w = r.replace(/./g, ch => ch + ch); return [w, w]; }); name = ARTS[0].name; theme = 'Tutorial'; }
+  else if (lib.length) {
+    const order = typeof ART_ORDER !== 'undefined' ? ART_ORDER : lib.map(a => a.name);
+    // primeiro a lista feita à mão; depois, desenhos gerados sem fim (artgen.js)
+    const firstGen = 2 + order.length;
+    const gen = L >= firstGen && typeof generatedArt === 'function';
+    const art = gen ? generatedArt(L, firstGen) : (lib.find(a => a.name === order[L - 2]) || lib[0]);
+    // tamanho do desenho pela META DE BLOCOS da fase (ver targetCubes): mede o desenho
+    // pronto (com contorno) e reajusta a escala até chegar perto da meta, sem passar do
+    // tamanho que cabe no pano do celular
+    const tgt0 = targetCubes(L), base = art.draw(1), bw = base[0].length, bh = base.length;
+    // estilo sorteado por fase (contorno, fundo, textura); quadros já têm moldura
+    const st = artStyle(mulberry32(L * 31337 + 1), { noBg: art.theme === 'Quadros' || L <= 3 });
+    const fit = () => {
+      const tgt = st.bg ? Math.round(tgt0 * 1.3) : tgt0;   // o fundo também conta bloco: desenho não encolhe
+      const extra = 2 * (st.bg ? st.bg.margin + 2 : 1);   // fundo e contorno somam casas
+      const maxS = Math.min((ART_MAX_W - extra) / bw, (ART_MAX_H - extra) / bh);
+      let s = Math.min(maxS, Math.sqrt(tgt / Math.max(1, countCubes(base)))), n = 0;
+      for (let it = 0; it < 3; it++) {
+        rows = stylizeArt(art.draw(s), COLORS, st);
+        n = countCubes(rows);
+        if (Math.abs(n - tgt) < tgt * 0.06) break;
+        const s2 = Math.min(maxS, s * Math.sqrt(tgt / n));
+        if (Math.abs(s2 - s) < 0.01) break;
+        s = s2;
+      }
+      return n;
+    };
+    // desenho fino que não chega ao mínimo (bate na altura do pano): ganha uma placa de fundo
+    const minCubes = L <= 20 ? 200 : 500;
+    if (fit() < minCubes && !st.bg && art.theme !== 'Quadros') {
+      st.bg = { shape: 'rounded', pattern: 'checker', margin: 3, border: 'gold', pick: (L * 0.618) % 1 };
+      fit();
+    }
+    styled = true;
+    name = art.name; theme = art.theme;
+  } else {
+    rows = proceduralArt(rng, 12 + Math.floor(D * 14), 3 + Math.floor(D * 6));
+  }
+  // acabamento: contorno escuro, luz e sombra (vários tons da mesma cor)
+  if (!styled && typeof stylizeArt === 'function') rows = stylizeArt(rows, COLORS);
+  // margem de pano vazio em volta do desenho (as formigas andam por ali, bem visíveis)
+  const PAD = 2;
+  {
+    const w = rows[0].length + PAD * 2, blank = '.'.repeat(w), side = '.'.repeat(PAD);
+    rows = [...Array(PAD).fill(blank), ...rows.map(r => side + r + side), ...Array(PAD).fill(blank)];
+  }
+  let cubes = 0;
+  for (const r of rows) for (const ch of r) if (ch !== '.') cubes++;
+  const colorsUsed = new Set(rows.join('').replace(/\./g, '')).size;
+  // caixas grandes ficam mais tempo na vaga -> mais fácil travar
+  const avg = Math.max(4, cubes / (colorsUsed * (2.3 + D * 1.5)));
+  return {
+    L, rows, rng, D, name, theme,
+    columns: D < 0.12 ? 2 : D < 0.3 ? 3 : D < 0.75 ? 4 : 5,
+    // vagas variam por fase (5, 6 ou 7): menos vagas = mais apertado
+    slots: Math.max(5, Math.min(7, 7 - Math.round(D * 2 + (rng() - 0.5) * 1.2))),
+    // tamanho máximo dos grupos de caixas ligadas (2 a 5)
+    groupMax: Math.max(2, Math.min(5, 2 + Math.round(D * 3.2))),
+    boxMin: Math.max(2, Math.round(avg * 0.35)),
+    boxMax: Math.max(5, Math.round(avg * 1.7)),
+    hidden: D < 0.3 ? 0 : Math.min(0.4, (D - 0.3) * 0.6),
+    disorder: L <= 1 ? 0 : 0.05 + D * 0.65,
+    links: D < 0.25 ? 0 : Math.min(0.2, (D - 0.25) * 0.3),
+  };
+}
+
+// ------------------------------------------------------------
+//  REGRA DE VISÃO: as formigas andam pela trilha em volta da imagem e cada
+//  uma só enxerga o PRIMEIRO cubo da linha/coluna à sua frente (de fora pra dentro).
+// ------------------------------------------------------------
+function firstInLine(grid, W, H, px, py, dx, dy) {
+  while (px >= 0 && py >= 0 && px < W && py < H) {
+    const i = py * W + px;
+    if (grid[i] >= 0) return i;
+    px += dx; py += dy;
+  }
+  return -1;
+}
+
+// Caminhos das formigas: elas andam pela borda (trilha em volta da imagem) e por
+// qualquer espaço vazio ligado a ela, fazendo curvas. Um bloco pode ser pego se
+// encosta (lado a lado) num desses lugares. Coordenadas da grade com a borda:
+// (x+1, y+1) é o cubo (x, y) da imagem; a borda é x=0, y=0, x=GW-1, y=GH-1.
+// sides = true (jogo): a borda de cima e a de baixo são só corredores; a formiga entra e
+// sai do pano SÓ pelas laterais (esquerda/direita), como no jogo de referência.
+function antBFS(g, W, H, sx, sy, sides) {
+  const GW = W + 2, GH = H + 2, N = GW * GH;
+  const dist = new Int32Array(N).fill(-1), prev = new Int32Array(N).fill(-1);
+  const walk = (x, y) => x === 0 || y === 0 || x === GW - 1 || y === GH - 1 || g[(y - 1) * W + (x - 1)] < 0;
+  const q = new Int32Array(N);
+  let h = 0, t = 0;
+  const s0 = sy * GW + sx;
+  dist[s0] = 0; q[t++] = s0;
+  while (h < t) {
+    const cur = q[h++], x = cur % GW, y = (cur / GW) | 0;
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+      const n = ny * GW + nx;
+      if (dist[n] >= 0 || !walk(nx, ny)) continue;
+      // borda de cima/baixo <-> miolo: proibido (só entra pelos lados)
+      if (sides && dy && nx > 0 && nx < GW - 1 && (y === 0 || y === GH - 1 || ny === 0 || ny === GH - 1)) continue;
+      dist[n] = dist[cur] + 1; prev[n] = cur; q[t++] = n;
+    }
+  }
+  return { dist, prev, GW, GH };
+}
+
+// todos os cubos que alguma formiga consegue alcançar agora
+function visibleList(grid, W, H) {
+  const { dist, GW } = antBFS(grid, W, H, 0, 0);
+  const out = [];
+  for (let i = 0; i < W * H; i++) {
+    if (grid[i] < 0) continue;
+    const cx = i % W + 1, cy = ((i / W) | 0) + 1;
+    if (dist[cy * GW + cx - 1] >= 0 || dist[cy * GW + cx + 1] >= 0 || dist[(cy - 1) * GW + cx] >= 0 || dist[(cy + 1) * GW + cx] >= 0) out.push(i);
+  }
+  return out;
+}
+
+// Qual cubo da cor c a formiga vai buscar (mesma regra do jogo e do gerador):
+// 1) o MAIS DE BAIXO entre os que ela alcança (pela borda ou por qualquer brecha vazia);
+//    só sobe quando não sobrar nada alcançável mais embaixo;
+// 2) na mesma altura: o de menor caminho a pé a partir da vaga de onde ela sai;
+// 3) empate: o mais à esquerda.
+// Devolve { i, cell, bfs } (cell = casa onde a formiga para, encostada no cubo) ou null.
+function antPickPath(g, W, H, c, skip, entryX, sides) {
+  const GW = W + 2, GH = H + 2;
+  const ex = entryX == null ? Math.floor(GW / 2) : entryX;
+  const bfs = antBFS(g, W, H, ex, GH - 1, sides), dist = bfs.dist;
+  let best = -1, bestD = 1e9, bestRow = -1, bestCell = -1;
+  for (let i = 0; i < W * H; i++) {
+    if (g[i] !== c || (skip && skip.has(i))) continue;
+    const cx = i % W + 1, cy = ((i / W) | 0) + 1;
+    for (const n of [cy * GW + cx + GW, cy * GW + cx - 1, cy * GW + cx + 1, cy * GW + cx - GW]) {
+      const d = dist[n];
+      if (d < 0) continue;
+      const row = cy;
+      if (row > bestRow || (row === bestRow && (d < bestD || (d === bestD && i < best)))) { best = i; bestD = d; bestRow = row; bestCell = n; }
+    }
+  }
+  return best < 0 ? null : { i: best, cell: bestCell, bfs };
+}
+function antPick(g, W, H, c, skip, entryX) {
+  const r = antPickPath(g, W, H, c, skip, entryX);
+  return r ? r.i : -1;
+}
+
+// Simula a desmontagem da imagem e cria as caixas nessa ordem.
+// Como a ordem existe, a fase sempre tem solução.
+function buildBoxes(grid, W, H, rng, cfg) {
+  const g = grid.slice();
+  let remaining = 0;
+  for (const v of g) if (v >= 0) remaining++;
+  const seq = [];
+  while (remaining > 0) {
+    let vis = visibleList(g, W, H);
+    const cols = [...new Set(vis.map(i => g[i]))];
+    if (!cols.length) break;
+    const c = cols[Math.floor(rng() * cols.length)];
+    const k = cfg.boxMin + Math.floor(rng() * (cfg.boxMax - cfg.boxMin + 1));
+    let got = 0;
+    while (got < k) {
+      const i = antPick(g, W, H, c);
+      if (i < 0) break;
+      g[i] = -1;
+      got++; remaining--;
+    }
+    const last = seq[seq.length - 1];
+    if (last && last.color === c && (got < 3 || last.count < 3)) last.count += got;
+    else seq.push({ color: c, count: got });
+  }
+  return seq;
+}
+
+// caixas ligadas só saem da vaga quando AS DUAS terminaram
+function keepSlots(sl) {
+  return sl.filter(b => b.count > 0 || (b.group != null && sl.some(o => o.group === b.group && o.count > 0)));
+}
+
+// quantas caixas vêm junto ao pegar `b` (ela + as do mesmo grupo)
+function groupSize(cols, b) {
+  if (b.group == null) return 1;
+  let n = 0;
+  for (const c of cols) for (const x of c) if (x.group === b.group) n++;
+  return n;
+}
+
+// grupo ligado só pode ser colocado quando dá para puxar todas as caixas dele pela frente:
+// em cada coluna, as caixas do grupo têm que estar seguidas a partir da frente.
+// Vale lado a lado na primeira fileira, uma embaixo da outra na mesma coluna (a de cima
+// na frente) ou as duas coisas juntas. Se tiver caixa de fora no meio, ainda não dá.
+function groupReady(cols, b) {
+  if (b.group == null) return true;
+  for (const c of cols) {
+    let k = 0;
+    while (k < c.length && c[k].group === b.group) k++;
+    for (; k < c.length; k++) if (c[k].group === b.group) return false;
+  }
+  return true;
+}
+
+// tira da fila a caixa e todas as do mesmo grupo (onde estiverem na fila)
+function takeGroup(cols, ci, k) {
+  const b = cols[ci].splice(k, 1)[0];
+  const group = [b];
+  if (b.group != null) {
+    for (const col of cols) for (let j = col.length - 1; j >= 0; j--) if (col[j].group === b.group) group.push(col.splice(j, 1)[0]);
+  }
+  return group;
+}
+
+// Jogador "esperto" simplificado: usa caixas cuja cor está visível; se não houver,
+// estaciona a da frente. Se ele resolve com `slots` vagas, a fase é justa.
+function greedySolve(grid, W, H, columns, slots) {
+  const g = grid.slice();
+  const cols = columns.map(c => c.map(b => ({ ...b })));
+  let sl = [], remaining = 0;
+  for (const v of g) if (v >= 0) remaining++;
+  for (let guard = 0; guard < 10000; guard++) {
+    let vis = visibleList(g, W, H);
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const s of sl) {
+        while (s.count > 0) {
+          // mesma regra das formigas do jogo (fileira mais baixa, depois a mais perto)
+          const i = antPick(g, W, H, s.color);
+          if (i < 0) break;
+          g[i] = -1; s.count--; remaining--; progress = true;
+        }
+      }
+      sl = keepSlots(sl);
+    }
+    if (remaining === 0) return true;
+    vis = visibleList(g, W, H);
+    const visC = new Set(vis.map(i => g[i]));
+    const size = ci => groupSize(cols, cols[ci][0]);
+    const fronts = [];
+    cols.forEach((c, ci) => { if (c.length && groupReady(cols, c[0]) && sl.length + size(ci) <= slots) fronts.push(ci); });
+    if (!fronts.length) return false;
+    let ci = fronts.find(ci => visC.has(cols[ci][0].color));
+    if (ci === undefined) ci = fronts[0];
+    sl.push(...takeGroup(cols, ci, 0));
+  }
+  return false;
+}
+
+// Partida simulada de um jogador "médio": com chance `smart` escolhe uma caixa cuja cor
+// está visível; senão escolhe qualquer uma da frente. Devolve true se venceu.
+function simPlay(grid, W, H, columns, slots, smart, rng) {
+  const g = grid.slice();
+  const cols = columns.map(c => c.map(b => ({ ...b })));
+  let sl = [], rem = 0;
+  for (const v of g) if (v >= 0) rem++;
+  for (let guard = 0; guard < 5000; guard++) {
+    let vis = visibleList(g, W, H), prog = true;
+    while (prog) {
+      prog = false;
+      for (const b of sl) while (b.count > 0) {
+        const i = antPick(g, W, H, b.color);
+        if (i < 0) break;
+        g[i] = -1; b.count--; rem--; prog = true;
+      }
+      sl = keepSlots(sl);
+    }
+    if (rem === 0) return true;
+    vis = visibleList(g, W, H);
+    const fr = [];
+    cols.forEach((c, i) => { if (c.length && groupReady(cols, c[0]) && sl.length + groupSize(cols, c[0]) <= slots) fr.push(i); });
+    if (!fr.length) return false;
+    const visC = new Set(vis.map(i => g[i]));
+    const good = fr.filter(i => visC.has(cols[i][0].color));
+    const pool = good.length && rng() < smart ? good : fr;
+    sl.push(...takeGroup(cols, pool[Math.floor(rng() * pool.length)], 0));
+  }
+  return false;
+}
+
+// Monta uma fila candidata: ordem da solução embaralhada (disorder) + grupos de caixas
+// ligadas (2 a groupMax), espalhados pela fila — às vezes um no começo e outro bem no fundo.
+function makeCandidate(seq, rng, cfg, d, linkRate) {
+  const order = seq.map((b, i) => ({ b, k: i + rng() * d })).sort((a, b) => a.k - b.k)
+    .map((o, id) => ({ ...o.b, id, group: null, hidden: false }));
+  const C = cfg.columns;
+  const columns = Array.from({ length: C }, () => []);
+  order.forEach((b, i) => columns[i % C].push(b));
+  const maxG = Math.min(cfg.groupMax || 2, (cfg.slots || 5) - 1);
+  let want = Math.round(order.length * linkRate), gid = 0;
+  // grupo = corrente de caixas VIZINHAS: a próxima fica na coluna ao lado (sempre para o
+  // mesmo lado), na mesma fileira ou uma abaixo, OU logo embaixo na mesma coluna.
+  // Assim o fio é sempre curto (lado a lado, degrau ou haste vertical) e nunca cruza
+  // outra caixa nem o fio de outro grupo.
+  const at = (row, col) => { const j = row * C + col; return col >= 0 && col < C && j < order.length ? j : -1; };
+  const diag = new Set();   // degraus diagonais já usados: "fileira,coluna da esquerda"
+  for (let tries = 0; want > 1 && tries < 300; tries++) {
+    const size = Math.min(want, 2 + Math.floor(rng() * (maxG - 1)));
+    const first = Math.floor(rng() * Math.min(order.length, Math.max(4, order.length * 0.5)));
+    if (order[first].group != null) continue;
+    const dir = rng() < 0.5 ? -1 : 1;
+    const picks = [first], steps = [];
+    let row = Math.floor(first / C), col = first % C;
+    while (picks.length < size) {
+      const opts = [];
+      const down = at(row + 1, col);
+      if (down >= 0 && order[down].group == null) opts.push({ j: down, key: null }, { j: down, key: null });
+      for (const dr of [0, 1, 0]) {
+        const j = at(row + dr, col + dir);
+        const key = dr ? row + ',' + Math.min(col, col + dir) : null;
+        if (j >= 0 && order[j].group == null && !(key && (diag.has(key) || steps.includes(key)))) opts.push({ j, key });
+      }
+      if (!opts.length) break;
+      const o = opts[Math.floor(rng() * opts.length)];
+      picks.push(o.j); if (o.key) steps.push(o.key);
+      row = Math.floor(o.j / C); col = o.j % C;
+    }
+    if (picks.length < 2) continue;
+    picks.forEach(j => { order[j].group = gid; });
+    steps.forEach(k => diag.add(k));
+    gid++; want -= picks.length;
+  }
+  return columns;
+}
+
+// Gera várias filas que têm solução, joga cada uma algumas vezes como um jogador
+// médio e escolhe a que mais se aproxima da taxa de vitória planejada para a fase.
+function buildColumns(grid, W, H, rng, cfg, slots) {
+  slots = cfg.slots || slots;
+  const seq = buildBoxes(grid, W, H, rng, cfg);
+  const target = Math.max(0.2, 1 - 0.8 * (cfg.D || 0));   // vitória esperada do jogador médio
+  const t0 = Date.now(), budget = 450;   // a garantia de verdade vem da partida de teste no jogo
+  let d = cfg.disorder * seq.length, linkRate = cfg.links;
+  let best = null;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const columns = makeCandidate(seq, rng, cfg, d, linkRate);
+    const trivial = d <= 0 && linkRate <= 0;                 // ordem da solução: sempre resolve
+    // garantia com folga: o jogador "esperto" tem que vencer com UMA VAGA A MENOS do que a
+    // fase dá. Assim, mesmo com as diferenças de tempo das formigas no jogo real, a fase
+    // sempre tem solução (pode ser bem difícil, mas nunca impossível).
+    if (trivial || greedySolve(grid, W, H, columns, Math.max(3, slots - 1))) {
+      let wins = 0;
+      const N = 6;
+      for (let k = 0; k < N; k++) if (simPlay(grid, W, H, columns, slots, 0.7, rng)) wins++;
+      const err = Math.abs(wins / N - target);
+      if (!best || err < best.err) best = { columns, err, rate: wins / N, d };
+      if (err <= 0.17 || Date.now() - t0 > budget || trivial) break;
+      // fácil demais -> bagunça mais; difícil demais -> bagunça menos
+      if (wins / N > target) { d = d * 1.6 + 2; linkRate = Math.min(0.22, linkRate + 0.03); }
+      else { d = Math.max(0, d * 0.75 - 0.5); linkRate *= 0.7; }
+    } else {
+      if (attempt % 3 === 2) { d = Math.max(0, d * 0.85 - 0.5); linkRate *= 0.8; if (attempt > 30) linkRate = 0; }
+    }
+  }
+  // nada chegou perto e tudo ficou difícil demais: usa a fila na ordem da solução (mais suave)
+  if (!best || best.rate < target - 0.35) best = { columns: makeCandidate(seq, rng, cfg, 0, 0), rate: NaN, d: 0 };
+  best.columns.forEach(col => col.forEach((b, k) => { b.hidden = k > 0 && b.group == null && rng() < cfg.hidden; }));
+  return { columns: best.columns, disorder: best.d, rate: best.rate, target, ms: Date.now() - t0 };
+}
+
+// ------------------------------------------------------------
+//  FASES PRONTAS: as primeiras fases vêm calculadas de antemão em fases.js
+//  (fila de caixas já conferida pelo robô), então abrem na hora, até em celular
+//  lento. Cada fase guarda uma "impressão digital" do desenho e das vagas: se o
+//  desenho mudar, a fase pronta é ignorada e o jogo gera tudo na hora, como antes.
+//  Caixa = cor (base 36) + quantidade + 'h' se escondida + 'g<n>' se ligada.
+//  Ex.: "a12hg3.4 7,..." -> caixas separadas por '.', colunas por ','.
+// ------------------------------------------------------------
+function levelHash(rows, slots) {
+  let h = 2166136261 >>> 0;
+  const s = rows.join('/') + '#' + slots;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h.toString(36);
+}
+function encodeLevel(rows, slots, columns) {
+  const cols = columns.map(c => c.map(b => b.color.toString(36) + b.count + (b.hidden ? 'h' : '') + (b.group != null ? 'g' + b.group : '')).join('.'));
+  return levelHash(rows, slots) + ';' + cols.join(',');
+}
+function preLevel(L, rows, slots) {
+  if (typeof PRE_LEVELS === 'undefined' || !PRE_LEVELS[L]) return null;
+  const [hash, data] = PRE_LEVELS[L].split(';');
+  if (hash !== levelHash(rows, slots)) return null;
+  let id = 0;
+  return data.split(',').map(col => col.split('.').map(tok => {
+    const m = /^([0-9a-z])(\d+)(h?)(?:g(\d+))?$/.exec(tok);
+    return { color: parseInt(m[1], 36), count: +m[2], id: id++, group: m[4] != null ? +m[4] : null, hidden: !!m[3] };
+  }));
+}

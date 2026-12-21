@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#f4ead5">
+  <title>Formigueiro</title>
+  <link rel="stylesheet" href="style.css?v=49">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <header id="hud" hidden>
+    <div id="lvl">Fase 1</div>
+    <div class="sp"></div>
+    <div id="lives" class="pill">❤️ 5</div>
+    <div id="coins" class="pill"><i class="coin"></i>0</div>
+    <button id="btnSpeed" title="Jogo rápido">⏩📺</button>
+    <button id="btnPause" title="Pausa">⏸</button>
+  </header>
+
+  <!-- HUB: tela inicial (fase atual, Jogar, loja, coleção) -->
+  <section id="hub">
+    <div class="hub-top">
+      <div id="hubLives" class="pill">❤️ 5</div>
+      <div id="hubCoins" class="pill"><i class="coin"></i>0</div>
+      <div class="sp"></div>
+      <button id="btnGear" class="round" title="Ajustes">⚙️</button>
+    </div>
+    <h1 class="logo"><span class="l1">Formi</span><span class="l2">gueiro</span><i class="logo-ant">🐜</i></h1>
+    <div class="hub-side left">
+      <button class="side" data-soon="Prêmio diário"><span class="ic">🎁</span><span>Prêmio</span></button>
+      <button class="side" data-soon="Eventos"><span class="ic">🏆</span><span>Eventos</span></button>
+    </div>
+    <div class="hub-side right">
+      <button class="side" data-tab="colecao"><span class="ic">🖼️</span><span>Coleção</span></button>
+      <button class="side" data-soon="Sem anúncios"><span class="ic">🚫</span><span>Anúncios</span></button>
+    </div>
+    <div id="hubInfo"><span id="hubDiff" class="diff"></span><span id="hubCubes"></span></div>
+    <button id="btnPlay"><span id="btnPlayTxt">Fase 1</span></button>
+  </section>
+
+  <!-- telas da barra de baixo -->
+  <section id="shop" class="screen" hidden>
+    <h2>Loja</h2>
+    <div class="shop-grid">
+      <div class="shop-card"><span class="ic">💰</span><b>Pacotes de moedas</b><small>Em breve</small></div>
+      <div class="shop-card"><span class="ic">🤏🌪️➕</span><b>Reforços</b><small>Em breve</small></div>
+      <div class="shop-card"><span class="ic">🚫📺</span><b>Sem anúncios</b><small>Em breve</small></div>
+      <div class="shop-card"><span class="ic">🐜✨</span><b>Formigas especiais</b><small>Em breve</small></div>
+    </div>
+  </section>
+  <section id="colecao" class="screen" hidden>
+    <h2>Coleção</h2>
+    <p class="sub" id="colSub"></p>
+    <div id="colGrid"></div>
+  </section>
+
+  <nav id="tabbar">
+    <button data-tab="shop"><span class="ic">🛒</span><span>Loja</span></button>
+    <button data-tab="hub" class="on"><span class="ic">🏠</span><span>Início</span></button>
+    <button data-tab="colecao"><span class="ic">🖼️</span><span>Coleção</span></button>
+  </nav>
+
+  <!-- vitória -->
+  <div id="winCard" hidden>
+    <div class="ribbon">Fase concluída!</div>
+    <div class="stars"><i>★</i><i>★</i><i>★</i></div>
+    <div class="win-name" id="winName"></div>
+    <div class="win-coins"><i class="coin"></i><span id="winCoins">+0</span></div>
+    <div class="btns">
+      <button id="winDouble" class="ad">📺 Dobrar moedas</button>
+      <button id="winNext">Continuar</button>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+
+  <div id="banner" hidden><span id="bannerText"></span><button id="bannerClose">✕</button></div>
+
+  <nav id="boosters" hidden>
+    <button data-b="grab"><span class="ic">🤏</span><span class="lb">Pegar</span><span class="bd"></span></button>
+    <button data-b="vacuum"><span class="ic">🌪️</span><span class="lb">Aspirar</span><span class="bd"></span></button>
+    <button data-b="slot"><span class="ic">➕</span><span class="lb">Vaga</span><span class="bd"></span></button>
+  </nav>
+
+  <div id="toast"></div>
+
+  <div id="modal" hidden>
+    <div class="card"><h2></h2><p></p><div class="btns"></div></div>
+  </div>
+
+  <script src="audio.js?v=47"></script>
+  <script src="art.js?v=47"></script>
+  <script src="artgen.js?v=47"></script>
+  <script src="levels.js?v=47"></script>
+  <script src="fases.js?v=47"></script>
+  <script src="ads.js?v=47"></script>
+  <script src="game.js?v=47"></script>
+</body>
+</html>

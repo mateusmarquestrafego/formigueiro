@@ -1,0 +1,1648 @@
+'use strict';
+(() => {
+  const cvs = document.getElementById('game');
+  const ctx = cvs.getContext('2d');
+  const $ = s => document.querySelector(s);
+
+  const BASE_SLOTS = 5, MAX_SLOTS = 9;   // vagas da fase vêm do gerador (5 a 7); até +2 extras
+  const WIN_COINS = 20;
+  const MAX_LIVES = 5, LIFE_REGEN_MS = 20 * 60 * 1000;
+  const ANT_SPEED = 4.5;       // células por segundo (o quadro tem mais casas, então anda um pouco mais rápido)
+  const SPAWN_GAP = 0.55;      // segundos entre uma formiga e outra saindo da caixa
+  const PICK_PAUSE = 0.12;     // pegar o bloco é rápido (sem tranco)
+  const EXIT_T = 0.9;          // da caixa até a borda de baixo do pano (tempo fixo, igual em toda tela)
+  const NORMAL_MULT = 2;       // velocidade normal do jogo (era a antiga x2)
+  const FAST_MULT = 2.5;       // jogo rápido (liberado por vídeo)
+  const AUTO_MULT = 4;         // fila vazia: acelera sozinho até o fim
+  const TURBO_MS = 5 * 60 * 1000;
+  const turboLeft = () => Math.max(0, (save.fastUntil || 0) - Date.now());
+  const PRICES = { grab: 60, vacuum: 90, slot: 70 };
+  const BOOSTER_NAMES = { grab: 'Pegar', vacuum: 'Aspirar', slot: 'Vaga extra' };
+  const SAVE_KEY = 'formigueiro_save_v1';
+  const DEFAULT_SAVE = {
+    level: 1, coins: 100, boosters: { grab: 1, vacuum: 1, slot: 1 },
+    lives: MAX_LIVES, livesAt: 0, sound: true, music: true, speed: 1, tutorialDone: false,
+  };
+
+  const DEBUG_GEN = /[?&]debuggen/.test(location.search);
+  let save = loadSave();
+  const params = new URLSearchParams(location.search);
+  if (params.get('level')) save.level = Math.max(1, parseInt(params.get('level'), 10) || 1);
+
+  function loadSave() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+      return { ...DEFAULT_SAVE, ...s, boosters: { ...DEFAULT_SAVE.boosters, ...(s.boosters || {}) } };
+    } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_SAVE)); }
+  }
+  function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); refreshHud(); }
+
+  let S = null;          // estado da fase
+  const L = {};          // layout
+  let DPR = 1, CW = 0, CH = 0;
+
+  // ================= VIDAS =================
+  function tickLives() {
+    const now = Date.now();
+    let changed = false;
+    while (save.lives < MAX_LIVES && save.livesAt && now >= save.livesAt) {
+      save.lives++; changed = true;
+      save.livesAt = save.lives < MAX_LIVES ? save.livesAt + LIFE_REGEN_MS : 0;
+    }
+    if (changed) persist();
+  }
+  function loseLife() {
+    if (save.lives >= MAX_LIVES) save.livesAt = Date.now() + LIFE_REGEN_MS;
+    save.lives = Math.max(0, save.lives - 1);
+    persist();
+  }
+  function fmtTime(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  // entra numa fase só se tiver vida
+  function playLevel(n) {
+    tickLives();
+    if (save.lives > 0) { goGame(n); return; }
+    if (S) S.state = 'nolives';
+    showModal({
+      title: 'Sem vidas ❤️',
+      text: `A próxima vida chega em ${fmtTime(save.livesAt - Date.now())}.`,
+      buttons: [
+        { label: '📺 Assistir e ganhar 1 vida', cls: 'ad', onClick: async () => {
+          hideModal();
+          if (await ad('sem_vidas')) { save.lives++; if (save.lives >= MAX_LIVES) save.livesAt = 0; persist(); startLevel(n); }
+          else playLevel(n);
+        } },
+        { label: 'Esperar', cls: 'ghost', onClick: () => { hideModal(); if (screen === 'game') goHub(); } },
+      ],
+    });
+  }
+
+  // ================= FASE =================
+  function startLevel(n) {
+    const cfg = levelConfig(n);
+    const rows = cfg.rows, H = rows.length, W = Math.max(...rows.map(r => r.length));
+    const keys = [], grid = new Int16Array(W * H).fill(-1);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const ch = rows[y][x] || '.';
+      if (ch === '.') continue;
+      let k = keys.indexOf(ch);
+      if (k < 0) { keys.push(ch); k = keys.length - 1; }
+      grid[y * W + x] = k;
+    }
+    const GW = W + 2, GH = H + 2;
+    let remaining = 0;
+    for (const v of grid) if (v >= 0) remaining++;
+
+    // trilha fechada em volta da imagem. Índice 0 = canto de baixo à esquerda (a entrada).
+    // Sentido crescente: sobe pela esquerda, cruza o topo, desce pela direita, volta por baixo.
+    const ring = [];
+    for (let y = GH - 1; y >= 0; y--) ring.push([0, y]);
+    for (let x = 1; x < GW; x++) ring.push([x, 0]);
+    for (let y = 1; y < GH; y++) ring.push([GW - 1, y]);
+    for (let x = GW - 2; x >= 1; x--) ring.push([x, GH - 1]);
+    const ringCells = ring.map(([x, y]) => {
+      let dir = null;
+      if (x === 0 && y > 0 && y < GH - 1) dir = [1, 0];
+      else if (y === 0 && x > 0 && x < GW - 1) dir = [0, 1];
+      else if (x === GW - 1 && y > 0 && y < GH - 1) dir = [-1, 0];
+      else if (y === GH - 1 && x > 0 && x < GW - 1) dir = [0, -1];
+      return { x, y, dir };
+    });
+    const holeX = Math.floor(GW / 2);
+    const holeIdx = ringCells.findIndex(c => c.y === 0 && c.x === holeX);
+    // entrada das formigas: meio da borda de baixo (cada uma escolhe o lado mais curto)
+    const entryIdx = ringCells.findIndex(c => c.y === GH - 1 && c.x === holeX);
+
+    const mk = (columns, g) => ({
+      n, cfg, W, H, GW, GH, grid: g,
+      colors: keys.map(k => COLORS[k]),
+      columns, slots: new Array(cfg.slots || BASE_SLOTS).fill(null),
+      maxSlots: Math.min(MAX_SLOTS, (cfg.slots || BASE_SLOTS) + 2),
+      ring: ringCells, holeIdx, entryIdx,
+      ants: [], parts: [], flies: [], reserved: new Set(),
+      state: 'play', paused: false, mode: null,
+      dirty: true, visCount: new Map(),
+      total: remaining, remaining, stuck: 0, t: 0, shake: 0,
+    });
+    // Gera a fila e CONFERE no próprio motor do jogo (sem desenhar) se um jogador cuidadoso
+    // consegue vencer. Se não conseguir, gera de novo mais arrumada (menos bagunça e menos
+    // ligações). Assim nenhuma fase sai impossível, mesmo as muito difíceis.
+    // fase pronta (fases.js): abre na hora, sem gerar nem conferir de novo
+    let columns = typeof preLevel === 'function' ? preLevel(n, rows, cfg.slots || BASE_SLOTS) : null;
+    let verified = !!columns;
+    const prev = S;
+    for (let t = 0; t < 4 && !verified; t++) {
+      const c2 = t === 0 ? cfg : { ...cfg, disorder: cfg.disorder * Math.pow(0.55, t), links: t >= 2 ? 0 : cfg.links * 0.5 };
+      columns = buildColumns(grid, W, H, cfg.rng, c2, cfg.slots || BASE_SLOTS).columns;
+      verified = t === 3 || dryRunWins(mk(columns.map(c => c.map(b => ({ ...b }))), grid.slice()));
+      if (DEBUG_GEN) console.log('fase', n, 'tentativa', t, verified ? 'ok' : 'refaz');
+    }
+    S = prev;
+    S = mk(columns, grid);
+    S.grid0 = grid.slice();          // desenho completo (reaparece na vitória)
+    S.intro = 0;                     // animação de entrada (fileiras de cubos caindo no pano)
+    hideModal(); setMode(null); layout(); refreshHud();
+    S.columns.forEach((col, c) => { col.ax = CW + 30 + c * 50; });   // colunas entram deslizando
+    sfx('levelStart');
+    if (n === 1 && !save.tutorialDone) toast('Toque numa caixa: as formigas buscam o cubo da mesma cor mais perto e levam até o buraco!', 4500);
+    else if (cfg.name) toast(cfg.name, 1500);
+  }
+
+  // Partida de teste invisível: um jogador cuidadoso espera as formigas que estão indo
+  // buscar, e então coloca a caixa da frente cuja cor está à vista (senão, a primeira que
+  // couber). Mesmo motor, mesmas regras e mesmos tempos do jogo de verdade.
+  function dryRunWins(st) {
+    const keep = S;
+    S = st; S.dry = true;
+    try {
+      layout();   // posições e velocidades dependem do layout (mesma conta do jogo)
+      for (let step = 0; step < 30000 && S.state === 'play'; step++) {
+        update(0.15);
+        if (S.state !== 'play') break;
+        if (S.ants.some(a => a.phase === 'go')) continue;
+        if (S.slots.some((s, i) => s && s.home > 0 && findTarget(s.box.color, i))) continue;
+        const free = S.slots.filter(s => !s).length;
+        if (!free) continue;
+        const visC = new Set(visibleList(S.grid, S.W, S.H).map(i => S.grid[i]));
+        const fr = [];
+        S.columns.forEach((c, i) => { if (c.length && groupReady(S.columns, c[0]) && groupInQueue(c[0]).length <= free) fr.push(i); });
+        if (!fr.length) continue;
+        let ci = fr.find(i => visC.has(S.columns[i][0].color));
+        if (ci === undefined) ci = fr[0];
+        placeBox(ci, 0);
+      }
+      return S.state === 'won';
+    } finally { S = keep; }
+  }
+
+  function recompute() {
+    const m = new Map();
+    for (const i of visibleList(S.grid, S.W, S.H)) m.set(S.grid[i], (m.get(S.grid[i]) || 0) + 1);
+    S.visCount = m;
+    S.dirty = false;
+  }
+
+  // primeiro cubo que a formiga na célula `idx` da trilha enxerga
+  function lookFrom(idx) {
+    const c = S.ring[idx];
+    if (!c.dir) return -1;
+    return firstInLine(S.grid, S.W, S.H, c.x - 1 + c.dir[0], c.y - 1 + c.dir[1], c.dir[0], c.dir[1]);
+  }
+
+  // todas as caixas do mesmo grupo que ainda estão na fila
+  function groupInQueue(box) {
+    if (box.group == null) return [box];
+    const out = [];
+    for (const col of S.columns) for (const b of col) if (b.group === box.group) out.push(b);
+    return out;
+  }
+
+  function placeBox(c, k) {
+    const box = S.columns[c][k];
+    const group = groupInQueue(box);
+    const need = group.length;
+    const free = S.slots.filter(s => !s).length;
+    if (free < need) {
+      S.shake = 0.35; sfx('err');
+      toast(need > 1 ? `Essas ${need} caixas estão ligadas: precisam de ${need} vagas livres!` : 'Sem vagas livres!', 1600);
+      return false;
+    }
+    // grupo vai para vagas vizinhas; se as vagas livres estão separadas, as caixas que já
+    // estão nas vagas deslizam para a esquerda (na mesma ordem) e abrem espaço seguido
+    const run = () => {
+      for (let i = 0; i + need <= S.slots.length; i++) {
+        if (S.slots.slice(i, i + need).every(x => !x)) return Array.from({ length: need }, (_, n) => i + n);
+      }
+      return null;
+    };
+    let idxs = [];
+    if (need > 1) {
+      idxs = run();
+      if (!idxs) { compactSlots(); idxs = run() || []; }
+    }
+    group.forEach((b, n) => {
+      for (const col of S.columns) { const j = col.indexOf(b); if (j >= 0) col.splice(j, 1); }
+      b.hidden = false;
+      const idx = idxs.length ? idxs[n] : S.slots.findIndex(s => !s);
+      S.slots[idx] = { box: b, home: b.count, cd: 0.2 + n * 0.1, pop: 1 };
+    });
+    sfx('place');
+    if (!S.dry && !save.tutorialDone) { save.tutorialDone = true; persist(); }
+    return true;
+  }
+
+  // junta as caixas das vagas à esquerda, na mesma ordem (grupos continuam lado a lado),
+  // deixando as vagas livres seguidas no fim. A caixa desliza até o novo lugar.
+  function compactSlots() {
+    const old = S.slots.map((s, i) => (s ? { s, x: slotRect(i).x + (s.slide || 0) } : null)).filter(Boolean);
+    S.slots = S.slots.map(() => null);
+    old.forEach(({ s, x }, i) => { S.slots[i] = s; s.slide = x - slotRect(i).x; });
+  }
+
+  function doVacuum(c) {
+    for (let i = 0; i < S.grid.length; i++) {
+      if (S.grid[i] !== c) continue;
+      S.grid[i] = -1; S.remaining--;
+      burst(pictureCenter(i), S.colors[c], 2);
+    }
+    const gone = new Set();
+    S.columns.forEach(col => col.forEach(b => { if (b.color === c) gone.add(b.id); }));
+    S.slots.forEach(s => { if (s && s.box.color === c) gone.add(s.box.id); });
+    S.columns = S.columns.map(col => { const n = col.filter(b => b.color !== c); n.ax = col.ax; return n; });
+    S.slots = S.slots.map(s => (s && s.box.color === c ? null : s));
+    // grupos que perderam membros continuam ligados entre os que sobraram
+    S.slots.forEach((s, i) => { if (s) releaseSlot(i); });
+    S.ants = S.ants.filter(a => a.c !== c);
+    for (const t of [...S.reserved]) if (S.grid[t] < 0) S.reserved.delete(t);
+    S.dirty = true; S.boardDirty = true;
+    save.boosters.vacuum--; persist();
+    setMode(null); sfx('win');
+  }
+
+  // ================= FORMIGAS =================
+  // Cada formiga sai da caixa, entra na trilha pelo canto de baixo à esquerda, vai até
+  // o cubo da sua cor MAIS PERTO da entrada (pelo caminho mais curto), pega e leva até
+  // o buraco lá em cima, também pelo caminho mais curto.
+
+  const ringLen = () => S.ring.length;
+  function ringCenter(k) {
+    const c = S.ring[k];
+    return { x: L.bx + (c.x + 0.5) * L.cs, y: L.by + (c.y + 0.5) * L.cs };
+  }
+  // índices da trilha de `from` até `to` pelo lado mais curto (inclui os dois)
+  function ringPath(from, to) {
+    const M = ringLen(), fwd = (to - from + M) % M, step = fwd <= M - fwd ? 1 : -1;
+    const out = [from];
+    for (let k = from; k !== to;) { k = (k + step + M) % M; out.push(k); }
+    return out;
+  }
+  const ringDist = (k, from = S.entryIdx) => { const d = Math.abs(k - from); return Math.min(d, ringLen() - d); };
+  // ponto da borda de baixo logo acima da vaga i (é dali que a formiga entra na trilha)
+  // (pela posição da vaga na fileira de vagas, não pela tela: assim a fase se comporta
+  // igual em qualquer celular e a conferência de solução vale para todos)
+  function slotEntry(i) {
+    const n = S.slots.length;
+    const x = Math.max(1, Math.min(S.GW - 2, 1 + Math.floor((i + 0.5) / n * (S.GW - 2))));
+    return S.ring.findIndex(c => c.y === S.GH - 1 && c.x === x);
+  }
+
+  // cubo da cor c que a formiga vai buscar: o mais perto da vaga, andando pela borda e
+  // pelas brechas vazias (regra em antPickPath: fileira mais baixa primeiro, depois o
+  // caminho mais curto). Blocos já reservados por outras formigas ficam de fora.
+  function findTarget(c, slotIdx) {
+    const from = slotEntry(slotIdx), ex = S.ring[from].x;
+    // Só blocos que dá para alcançar AGORA pelos vãos reais (um bloco reservado por outra
+    // formiga ainda está no quadro e bloqueia a passagem; ele mesmo não pode ser alvo).
+    // Assim várias formigas saem juntas e nenhuma anda por cima de bloco.
+    const r = antPickPath(S.grid, S.W, S.H, c, S.reserved, ex, true);
+    if (!r) return null;
+    return { i: r.i, cells: cellPath(r.bfs.prev, r.cell) };
+  }
+  // caminho (casas da grade com borda) do início do BFS até `end`
+  function cellPath(prev, end) {
+    const out = [];
+    for (let n = end; n >= 0; n = prev[n]) out.push(n);
+    return out.reverse();
+  }
+  function cellCenter(n) {
+    return { x: L.bx + ((n % S.GW) + 0.5) * L.cs, y: L.by + (((n / S.GW) | 0) + 0.5) * L.cs };
+  }
+
+  // ---- caminho suave (só visual) ----
+  // A formiga anda pelas casas (borda e vãos), mas o desenho do trajeto é suavizado:
+  // no pano vazio ela vai reto/na diagonal e as curvas são arredondadas. O TEMPO de cada
+  // trecho continua sendo o das casas, então o jogo (e a conferência da fase) não muda.
+  const onRing = (x, y) => x === 0 || y === 0 || x === S.GW - 1 || y === S.GH - 1;
+  const freeIn = (x, y) => x >= 1 && y >= 1 && x <= S.W && y <= S.H && S.grid[(y - 1) * S.W + (x - 1)] < 0;
+  function clearLine(a, b) {
+    const ax = a % S.GW, ay = (a / S.GW) | 0, bx = b % S.GW, by = (b / S.GW) | 0;
+    // pela borda: só em linha reta no mesmo lado
+    if (onRing(ax, ay) || onRing(bx, by)) {
+      return (ax === bx && (ax === 0 || ax === S.GW - 1)) || (ay === by && (ay === 0 || ay === S.GH - 1));
+    }
+    const dx = bx - ax, dy = by - ay, L2 = Math.hypot(dx, dy), n = Math.ceil(L2 * 4);
+    const px = -dy / (L2 || 1) * 0.32, py = dx / (L2 || 1) * 0.32;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = ax + 0.5 + dx * t, y = ay + 0.5 + dy * t;
+      for (const o of [-1, 0, 1]) if (!freeIn(Math.floor(x + px * o), Math.floor(y + py * o))) return false;
+    }
+    return true;
+  }
+  function pullString(cells) {
+    if (cells.length < 3) return cells.slice();
+    const out = [cells[0]];
+    let i = 0;
+    while (i < cells.length - 1) {
+      let j = i + 1;
+      while (j + 1 < cells.length && clearLine(cells[i], cells[j + 1])) j++;
+      out.push(cells[j]); i = j;
+    }
+    return out;
+  }
+  function chaikin(pts, it = 2) {
+    for (let k = 0; k < it; k++) {
+      if (pts.length < 3) break;
+      const o = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i], q = pts[i + 1];
+        o.push({ x: p.x * 0.75 + q.x * 0.25, y: p.y * 0.75 + q.y * 0.25 }, { x: p.x * 0.25 + q.x * 0.75, y: p.y * 0.25 + q.y * 0.75 });
+      }
+      o.push(pts[pts.length - 1]);
+      pts = o;
+    }
+    return pts;
+  }
+  const polyLen = pts => { let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return d; };
+  // percurso visual: pontos dados + casas (suavizadas fora da partida de teste)
+  // o desenho nunca pode passar por cima de um bloco: confere o trajeto em pedacinhos
+  function pathClear(pts) {
+    const cs = L.cs;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (cs * 0.2));
+      for (let k = 0; k <= n; k++) {
+        const x = Math.floor((a.x + (b.x - a.x) * k / n - L.bx) / cs), y = Math.floor((a.y + (b.y - a.y) * k / n - L.by) / cs);
+        if (x >= 1 && y >= 1 && x <= S.W && y <= S.H && S.grid[(y - 1) * S.W + (x - 1)] >= 0) return false;
+      }
+    }
+    return true;
+  }
+  function routePts(head, cells, tail) {
+    const raw = [...head, ...cells.map(cellCenter), ...tail];
+    if (S.dry) return raw;
+    const pulled = [...head, ...pullString(cells).map(cellCenter), ...tail];
+    // curvas arredondadas; se o arredondamento raspar num bloco, usa o trajeto sem ele
+    for (const cand of [chaikin(pulled), pulled, chaikin(raw)]) if (pathClear(cand)) return cand;
+    return raw;
+  }
+
+  // A formiga sai do MEIO DE CIMA da caixa, sobe reto até a borda de baixo do pano, anda
+  // pela borda até a LATERAL, sobe pela lateral e só então entra no pano pelo lado.
+  function spawnAnt(slot, slotIdx, tg) {
+    const r = slotRect(slotIdx);
+    const start = { x: r.x + r.w / 2, y: r.y + r.h * 0.15 };
+    const laneY = L.by + (S.GH - 0.5) * L.cs;
+    const up = { x: Math.max(L.bx + L.cs / 2, Math.min(L.bx + L.bw - L.cs / 2, start.x)), y: laneY };
+    const lastC = cellCenter(tg.cells[tg.cells.length - 1]), cube = pictureCenter(tg.i);
+    const grab = { x: lastC.x + (cube.x - lastC.x) * 0.1, y: lastC.y + (cube.y - lastC.y) * 0.1 };
+    const pts = routePts([start, up], tg.cells, [grab]);
+    S.reserved.add(tg.i);
+    S.ants.push({
+      box: slot.box, c: slot.box.color, phase: 'go', target: tg,
+      pts, i: 0, x: start.x, y: start.y,
+      // tempo do trecho: saída fixa + 1 casa por 1/ANT_SPEED s (o desenho só se adapta)
+      T: EXIT_T + (tg.cells.length - 1) / ANT_SPEED, len: polyLen(pts),
+      ang: -Math.PI / 2, has: false, leg: Math.random() * 6, pause: 0,
+    });
+  }
+
+  function moveAlong(a, mv) {
+    while (mv > 0 && a.i < a.pts.length - 1) {
+      const p = a.pts[a.i + 1], dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+      if (d < 1e-6) { a.i++; continue; }
+      a.tang = Math.atan2(dy, dx);
+      if (d <= mv) { a.x = p.x; a.y = p.y; a.i++; mv -= d; }
+      else { a.x += dx / d * mv; a.y += dy / d * mv; mv = 0; }
+    }
+    return a.i >= a.pts.length - 1;
+  }
+
+  let lastPick = 0;
+  function pickUp(a) {
+    const t = a.target;
+    S.reserved.delete(t.i);
+    if (S.grid[t.i] === a.c) {
+      S.grid[t.i] = -1; S.remaining--; S.dirty = true; S.boardDirty = true; a.has = true;
+      a.from = pictureCenter(t.i); a.lift = 0;
+      if (!S.dry && S.t - lastPick > 0.04) { sfx('pick'); lastPick = S.t; }
+    }
+    // pausa para "pegar" e volta pelo caminho mais curto (borda + brechas) até o formigueiro
+    a.pause = PICK_PAUSE;
+    a.phase = 'carry';
+    // volta: sai pela lateral, sobe pela borda e vai pela borda de cima até o formigueiro
+    const here = t.cells[t.cells.length - 1];
+    const bfs = antBFS(S.grid, S.W, S.H, here % S.GW, (here / S.GW) | 0, true);
+    const hole = S.ring[S.holeIdx], hn = hole.y * S.GW + hole.x;
+    const back = bfs.dist[hn] >= 0 ? cellPath(bfs.prev, hn) : t.cells.slice().reverse();
+    a.pts = routePts([{ x: a.x, y: a.y }], back, [holePos()]);
+    a.T = (back.length - 1) / ANT_SPEED + 0.5; a.len = polyLen(a.pts);
+    a.i = 0;
+  }
+
+  function slotOf(box) { return S.slots.findIndex(s => s && s.box === box); }
+
+  function updateAnts(dt) {
+    const v = ANT_SPEED * L.cs;
+    for (let k = S.ants.length - 1; k >= 0; k--) {
+      const a = S.ants[k];
+      if (a.tang != null) {
+        let d = a.tang - a.ang; d = Math.atan2(Math.sin(d), Math.cos(d));
+        a.ang += d * Math.min(1, dt * 16);
+      }
+      if (a.pause > 0) {
+        a.pause -= dt;
+        if (a.has) a.lift = Math.min(1, 1 - a.pause / PICK_PAUSE);
+        continue;
+      }
+      a.leg += dt * 16;
+      // velocidade constante no trecho inteiro (sem pulinho): comprimento do desenho
+      // dividido pelo tempo do trecho
+      const speed = a.T > 0 ? a.len / a.T : v;
+      if (!moveAlong(a, speed * dt)) continue;
+      if (a.phase === 'go') pickUp(a);
+      else {
+        S.ants.splice(k, 1);
+        if (a.has) deliver(a.box);
+        else { const si = slotOf(a.box); if (si >= 0) S.slots[si].home++; }
+      }
+    }
+    // cubos voando até a formiga
+    for (let i = S.flies.length - 1; i >= 0; i--) {
+      const f = S.flies[i];
+      f.t += dt * 4;
+      if (f.t >= 1) S.flies.splice(i, 1);
+    }
+  }
+
+  // a caixa sai da vaga assim que a última formiga dela sai para buscar o bloco.
+  // Caixas ligadas esperam a parceira também soltar todas as formigas e saem juntas.
+  function releaseSlot(i) {
+    const s = S.slots[i];
+    if (!s || s.home > 0) return;
+    const mates = [];
+    if (s.box.group != null) S.slots.forEach((o, k) => { if (o && k !== i && o.box.group === s.box.group) mates.push(k); });
+    if (mates.some(k => S.slots[k].home > 0)) return; // fica travada esperando o grupo todo
+    for (const k of [i, ...mates]) {
+      if (k < 0 || !S.slots[k]) continue;
+      const r = slotRect(k);
+      burst({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, S.colors[S.slots[k].box.color], 10);
+      S.slots[k] = null;
+    }
+  }
+  let lastDeliver = 0;
+  function deliver(box) {
+    box.count--;
+    if (S.dry) return;
+    if (box.count === 0) sfx('boxDone');
+    else if (S.t - lastDeliver > 0.07) { sfx('deliver'); lastDeliver = S.t; }
+  }
+
+  // ================= LOOP =================
+  function update(dt) {
+    if (!S) return;
+    S.t += dt;
+    if (S.intro != null) S.intro += dt;
+    if (S.state === 'won') S.winT = (S.winT || 0) + dt;
+    S.shake = Math.max(0, S.shake - dt);
+    updateParts(dt);
+    // coluna da fila que esvaziou some e as outras deslizam para se juntar
+    if (S.columns.some(c => !c.length)) { S.columns = S.columns.filter(c => c.length); layout(); }
+    S.columns.forEach((col, c) => {
+      const tx = L.qx + c * L.colW;
+      col.ax = col.ax == null ? tx : col.ax + (tx - col.ax) * Math.min(1, dt * 9);
+    });
+    for (const s of S.slots) if (s && s.slide) { s.slide *= Math.max(0, 1 - dt * 9); if (Math.abs(s.slide) < 0.5) s.slide = 0; }
+    if (S.state !== 'play' || S.paused) return;
+    // velocidade única; o jogo rápido vem de vídeo (5 min);
+    // quando todas as caixas já saíram da fila, vai sozinho para o máximo
+    S.auto = S.columns.every(c => !c.length);
+    dt *= (S.auto ? AUTO_MULT : turboLeft() > 0 ? FAST_MULT : 1) * NORMAL_MULT;
+    if (S.dirty) recompute();
+
+    for (let i = 0; i < S.slots.length; i++) {
+      const s = S.slots[i];
+      if (!s) continue;
+      s.cd -= dt; s.pop = Math.max(0, s.pop - dt * 4);
+      if (s.cd > 0 || s.home <= 0) { if (s.home <= 0) s.wait = 0; continue; }
+      const tg = findTarget(s.box.color, i);
+      if (!tg) {
+        s.wait = (s.wait || 0) + dt;
+        if (s.wait > 1.5 && !S.dry && !S.hintWait && S.ants.every(a => a.box !== s.box)) { S.hintWait = true; toast('Nenhum bloco dessa cor está livre: tire outra cor da frente', 2600); }
+        continue;
+      }
+      s.wait = 0;
+      if (!tg.cells) continue;   // caminho abre quando a formiga da frente pegar o bloco dela
+      spawnAnt(s, i, tg);
+      s.home--; s.cd = SPAWN_GAP; s.pop = 0.6;
+      if (s.home === 0) releaseSlot(i);
+    }
+
+    updateAnts(dt);
+    if (S.dirty) recompute();
+
+    if (S.remaining <= 0 && S.ants.length === 0) { win(); return; }
+
+    // travou: vagas cheias, nenhuma formiga trabalhando e nenhuma caixa da vaga acha cubo
+    const free = S.slots.some(s => !s);
+    // dá para colocar alguma caixa? (grupo ligado só se todas as caixas estiverem na frente
+    // e couberem nas vagas livres)
+    const nFree = S.slots.filter(s => !s).length;
+    const queueLeft = S.columns.some(c => c.length && groupReady(S.columns, c[0]) && groupInQueue(c[0]).length <= nFree);
+    const canWork = S.slots.some((s, i) => s && s.home > 0 && findTarget(s.box.color, i));
+    if (S.ants.length === 0 && !canWork && (!free || !queueLeft) && S.remaining > 0) {
+      S.stuck += dt;
+      if (S.stuck > 0.8) lose();
+    } else S.stuck = 0;
+  }
+
+  // ================= VITÓRIA / DERROTA =================
+  function win() {
+    if (S.dry) { S.state = 'won'; return; }
+    S.state = 'won'; S.winT = 0; setMode(null);
+    sfx('win'); Sound.duck(3.5);
+    save.level = S.n + 1; save.coins += WIN_COINS; coinHold = WIN_COINS; persist();
+    // o desenho completo reaparece no pano (ver draw) e chove confete
+    confettiBurst(140);
+    setTimeout(showWinCard, 1500);
+  }
+  function showWinCard() {
+    if (screen !== 'game') return;
+    $('#winName').textContent = S.cfg.name ? '“' + S.cfg.name + '”' : '';
+    $('#winDouble').disabled = false;
+    $('#winCard').hidden = false;
+    setTimeout(() => sfx('star'), 350); setTimeout(() => sfx('star'), 550); setTimeout(() => sfx('star'), 750);
+    countUp($('#winCoins'), WIN_COINS, 900);
+  }
+  function countUp(el, to, delay) {
+    el.textContent = '+0';
+    setTimeout(() => {
+      let v = 0;
+      const step = Math.max(1, Math.round(to / 10));
+      const id = setInterval(() => { v = Math.min(to, v + step); el.textContent = '+' + v; sfx('coin'); if (v >= to) clearInterval(id); }, 55);
+    }, delay);
+  }
+  // moedas voando da tela até o contador (cosmético: o saldo já foi somado)
+  let coinHold = 0;
+  function flyCoins(fromEl, n, done) {
+    const target = $(screen === 'game' ? '#coins' : '#hubCoins');
+    const a = fromEl.getBoundingClientRect(), b = target.getBoundingClientRect();
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('div');
+      c.className = 'fly-coin'; c.innerHTML = '<i class="coin"></i>';
+      c.style.left = (a.left + a.width / 2 - 11 + (Math.random() - 0.5) * 60) + 'px';
+      c.style.top = (a.top + a.height / 2 - 11 + (Math.random() - 0.5) * 30) + 'px';
+      document.body.appendChild(c);
+      setTimeout(() => {
+        const r = c.getBoundingClientRect();
+        c.style.transform = `translate(${b.left + 8 - r.left}px, ${b.top + 4 - r.top}px) scale(.8)`;
+      }, 30 + i * 45);
+      setTimeout(() => { c.remove(); target.classList.remove('hit'); void target.offsetWidth; target.classList.add('hit'); sfx('coin'); }, 760 + i * 45);
+    }
+    setTimeout(() => { coinHold = 0; refreshHud(); if (done) done(); }, 800 + n * 45);
+  }
+  $('#winDouble').addEventListener('click', async () => {
+    sfx('tap');
+    $('#winDouble').disabled = true;
+    if (await ad('win_dobrar_moedas')) {
+      save.coins += WIN_COINS; coinHold += WIN_COINS; persist();
+      countUp($('#winCoins'), WIN_COINS * 2, 0);
+    }
+  });
+  $('#winNext').addEventListener('click', () => {
+    sfx('tap');
+    $('#winNext').disabled = true;
+    flyCoins($('#winCoins'), 8, () => { $('#winCard').hidden = true; $('#winNext').disabled = false; nextLevel(); });
+  });
+
+  async function nextLevel() {
+    hideModal();
+    await Ads.maybeInterstitial('fim_de_fase', S.n);
+    goHub(true);
+  }
+
+  function lose() {
+    if (S.dry) { S.state = 'lost'; return; }
+    S.state = 'lost'; sfx('lose'); Sound.duck(2.5); S.shake = 0.5;
+    showModal({
+      title: 'Travou! 🐜',
+      text: 'Assista um vídeo e as formigas esvaziam uma das caixas das vagas na hora. ' +
+        'Você continua de onde parou. Se desistir, perde 1 ❤️.',
+      buttons: [
+        { label: '📺 Continuar (esvazia 1 caixa)', cls: 'ad', onClick: async () => {
+          hideModal();
+          if (await ad('perdeu_continuar')) continueAfterLose();
+          else lose();
+        } },
+        { label: `Tentar de novo (−1 ❤️)`, onClick: async () => {
+          hideModal();
+          loseLife();
+          await Ads.maybeInterstitial('tentar_de_novo', S.n);
+          playLevel(S.n);
+        } },
+        { label: 'Voltar ao início (−1 ❤️)', cls: 'ghost', onClick: () => { hideModal(); loseLife(); goHub(); } },
+      ],
+    });
+  }
+
+  // Continuar depois de travar: NÃO ganha vaga extra. Uma caixa aleatória das vagas é
+  // esvaziada na hora (os cubos que ela ainda precisava somem do quadro, de baixo para
+  // cima) e a vaga fica livre. Prefere caixa sem ligação; se só houver ligadas, esvazia
+  // o grupo inteiro (senão a vaga continuaria presa esperando as parceiras).
+  function continueAfterLose() {
+    const occ = S.slots.map((s, i) => (s && s.home > 0 ? i : -1)).filter(i => i >= 0);
+    const solo = occ.filter(i => S.slots[i].box.group == null);
+    const pool = solo.length ? solo : occ;
+    if (pool.length) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const g = S.slots[pick].box.group;
+      const targets = g == null ? [pick] : occ.filter(i => S.slots[i].box.group === g);
+      for (const i of targets) emptySlotBox(i);
+      S.slots.forEach((o, j) => { if (o) releaseSlot(j); });
+      toast('As formigas esvaziaram uma caixa!', 1400);
+    }
+    S.state = 'play'; S.stuck = 0;
+    S.dirty = true; S.boardDirty = true;
+    layout();
+  }
+
+  function emptySlotBox(i) {
+    const s = S.slots[i], c = s.box.color;
+    let need = s.home;
+    const W = S.W;
+    const cells = [];
+    for (let j = 0; j < S.grid.length; j++) if (S.grid[j] === c && !S.reserved.has(j)) cells.push(j);
+    // de baixo para cima, como as formigas pegariam
+    cells.sort((a, b) => Math.floor(b / W) - Math.floor(a / W) || (a % W) - (b % W));
+    for (const j of cells) {
+      if (need <= 0) break;
+      S.grid[j] = -1; S.remaining--; need--;
+      burst(pictureCenter(j), S.colors[c], 2);
+    }
+    s.box.count -= s.home - need;
+    s.home = need;
+  }
+
+  async function ad(placement) {
+    if (S) S.paused = true;
+    try { return await Ads.showRewarded(placement); }
+    finally { if (S) S.paused = false; }
+  }
+
+  // ================= BOOSTERS =================
+  function useBooster(kind) {
+    if (!S || S.state !== 'play') return;
+    if (S.mode === kind) { setMode(null); return; }
+    if (save.boosters[kind] <= 0) { offerBooster(kind); return; }
+    if (kind === 'slot') {
+      if (S.slots.length >= S.maxSlots) { toast('Máximo de vagas atingido', 1200); return; }
+      S.slots.push(null); save.boosters.slot--; persist(); layout(); toast('+1 vaga!', 1000);
+      return;
+    }
+    setMode(kind);
+  }
+
+  function offerBooster(kind) {
+    const name = BOOSTER_NAMES[kind], price = PRICES[kind];
+    showModal({
+      title: name,
+      text: 'Acabou. Ganhe 1 assistindo a um anúncio ou compre com moedas.',
+      buttons: [
+        { label: '📺 Assistir anúncio (+1)', cls: 'ad', onClick: async () => {
+          hideModal();
+          if (await ad('booster_' + kind)) { save.boosters[kind]++; persist(); toast(`+1 ${name}`, 1200); }
+        } },
+        { label: `Comprar por ${price} moedas`, disabled: save.coins < price, onClick: () => {
+          save.coins -= price; save.boosters[kind]++; persist(); hideModal();
+        } },
+        { label: 'Agora não', cls: 'ghost', onClick: hideModal },
+      ],
+    });
+  }
+
+  function offerLockedSlot() {
+    const btns = [
+      { label: '📺 Assistir e liberar vaga', cls: 'ad', onClick: async () => {
+        hideModal();
+        if (await ad('vaga_bloqueada') && S.slots.length < S.maxSlots) { S.slots.push(null); layout(); toast('+1 vaga!', 1000); }
+      } },
+    ];
+    if (save.boosters.slot > 0) btns.push({ label: `Usar booster (tenho ${save.boosters.slot})`, onClick: () => { hideModal(); useBooster('slot'); } });
+    btns.push({ label: 'Agora não', cls: 'ghost', onClick: hideModal });
+    showModal({ title: 'Vaga extra', text: 'Libere mais uma vaga nesta fase.', buttons: btns });
+  }
+
+  function setMode(m) {
+    if (S) S.mode = m;
+    const b = $('#banner');
+    if (!m) b.hidden = true;
+    else {
+      $('#bannerText').textContent = m === 'grab'
+        ? 'Toque em qualquer caixa da fila'
+        : 'Toque numa caixa: todos os cubos dessa cor somem';
+      b.hidden = false;
+    }
+    document.querySelectorAll('#boosters button').forEach(el => el.classList.toggle('active', el.dataset.b === m));
+  }
+
+  // ================= ENTRADA =================
+  const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+  cvs.addEventListener('pointerdown', e => {
+    unlockAudio();
+    if (screen !== 'game' || !S || S.state !== 'play' || S.paused || S.intro < 0.5) return;
+    const x = e.clientX, y = e.clientY;
+    const n = slotCount();
+    for (let i = 0; i < n; i++) {
+      if (!inside(slotRect(i), x, y)) continue;
+      if (i === S.slots.length) { offerLockedSlot(); return; }
+      const s = S.slots[i];
+      if (s && S.mode === 'vacuum') doVacuum(s.box.color);
+      return;
+    }
+    for (let c = 0; c < S.columns.length; c++) {
+      const col = S.columns[c];
+      for (let k = 0; k < Math.min(L.visible, col.length); k++) {
+        if (!inside(queueRect(c, k), x, y)) continue;
+        const box = col[k];
+        if (S.mode === 'vacuum') {
+          if (box.hidden && k > 0) { toast('Essa caixa está escondida', 1200); return; }
+          doVacuum(box.color); return;
+        }
+        if (k > 0 && S.mode !== 'grab') { toast('Só a caixa da frente (ou use Pegar)', 1200); return; }
+        // grupo ligado: só sai quando todas as caixas dele estão na frente da fila
+        // (o booster Pegar ignora essa regra e puxa o grupo inteiro)
+        if (S.mode !== 'grab' && !groupReady(S.columns, box)) {
+          S.shake = 0.35; sfx('err');
+          toast('Caixas ligadas só saem juntas: libere a frente de todas elas', 1800);
+          return;
+        }
+        if (placeBox(c, k) && S.mode === 'grab') { save.boosters.grab--; persist(); setMode(null); }
+        return;
+      }
+    }
+  });
+
+  document.querySelectorAll('#boosters button').forEach(el => el.addEventListener('click', () => { unlockAudio(); useBooster(el.dataset.b); }));
+  $('#bannerClose').addEventListener('click', () => setMode(null));
+  // pausa: continuar, som, música, recomeçar ou voltar ao início
+  function openPause() {
+    if (!S || S.state !== 'play') return;
+    sfx('tap');
+    const started = S.remaining < S.total || S.slots.some(Boolean);
+    showModal({
+      title: 'Pausa', text: 'Fase ' + S.n,
+      buttons: [
+        { label: '▶ Continuar', onClick: () => { sfx('tap'); hideModal(); } },
+        { label: (save.sound ? '🔊 Efeitos: ligados' : '🔇 Efeitos: desligados'), cls: 'ghost', onClick: () => { toggleSound(); openPause(); } },
+        { label: (save.music ? '🎵 Música: ligada' : '🎵 Música: desligada'), cls: 'ghost', onClick: () => { toggleMusic(); openPause(); } },
+        { label: 'Recomeçar (−1 ❤️)', cls: 'ghost', onClick: () => { hideModal(); loseLife(); playLevel(S.n); } },
+        { label: started ? 'Sair para o início (−1 ❤️)' : 'Sair para o início', cls: 'ghost', onClick: () => { hideModal(); if (started) loseLife(); goHub(); } },
+      ],
+    });
+  }
+  $('#btnPause').addEventListener('click', openPause);
+  function toggleSound() { save.sound = !save.sound; Sound.setSfx(save.sound); persist(); sfx('tap'); }
+  function toggleMusic() { save.music = !save.music; Sound.setMusic(save.music); persist(); sfx('tap'); }
+  // jogo rápido: só liberado assistindo um vídeo, por 5 minutos
+  $('#btnSpeed').addEventListener('click', async () => {
+    if (turboLeft() > 0) { toast('Jogo rápido ativo: ' + fmtTime(turboLeft()) + ' restantes', 1400); return; }
+    showModal({
+      title: '⏩ Jogo rápido',
+      text: 'Assista um vídeo e as formigas ficam mais rápidas por 5 minutos.',
+      buttons: [
+        { label: '📺 Assistir vídeo', cls: 'ad', onClick: async () => {
+          hideModal();
+          if (await ad('jogo_rapido')) { save.fastUntil = Date.now() + TURBO_MS; persist(); toast('⏩ Jogo rápido por 5 minutos!', 1400); }
+        } },
+        { label: 'Agora não', cls: 'ghost', onClick: hideModal },
+      ],
+    });
+  });
+  window.addEventListener('resize', layout);
+
+  // ================= LAYOUT =================
+  function layout() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    CW = window.innerWidth; CH = window.innerHeight;
+    cvs.width = Math.round(CW * DPR); cvs.height = Math.round(CH * DPR);
+    cvs.style.width = CW + 'px'; cvs.style.height = CH + 'px';
+    if (!S) return;
+    const top = 64, bottom = 96;
+    const avail = Math.max(300, CH - top - bottom);
+    const holeSpace = 30;   // formigueiro fica na madeira, acima do pano
+    // tela deitada (computador/tablet): tabuleiro grande à esquerda, vagas e fila à direita.
+    // tela em pé (celular): tabuleiro em cima ocupando a largura toda.
+    const wide = false; // jogo é de celular: sempre em pé (tabuleiro em cima, vagas e fila embaixo)
+    let vw, ox, boardW, boardH, boardX, boardY, slotsH, queueH, uiTop;
+    if (wide) {
+      vw = Math.min(520, CW * 0.42); boardW = Math.min(CW - vw - 48, avail * 1.15);
+      const total = boardW + 32 + vw, x0 = (CW - total) / 2;
+      boardX = x0; boardY = top; boardH = avail;
+      ox = x0 + boardW + 32;
+      slotsH = Math.min(90, avail * 0.2); queueH = avail - slotsH; uiTop = top;
+    } else {
+      vw = Math.min(CW, 560); ox = (CW - vw) / 2;
+      boardH = avail * 0.6; slotsH = avail * 0.13; queueH = avail * 0.27;
+      boardW = vw; boardX = ox; boardY = top; uiTop = top + boardH;
+    }
+    const cs = Math.max(5, Math.min(14, Math.floor(Math.min((boardW - 6) / S.GW, (boardH - holeSpace - 10) / S.GH))));
+    L.cs = cs; L.bw = cs * S.GW; L.bh = cs * S.GH;
+    L.bx = boardX + (boardW - L.bw) / 2; L.by = boardY + holeSpace + 10 + (boardH - holeSpace - 10 - L.bh) / 2;
+    L.ox = ox; L.vw = vw; L.wide = wide;
+    L.ss = Math.floor(Math.min((vw - 16) / Math.min(S.maxSlots, S.slots.length + 1) - 7, slotsH - 6, 76));
+    L.slotY = uiTop + (slotsH - L.ss) / 2;
+    L.qy = uiTop + slotsH + 4;
+    const C = Math.max(1, S.columns.length);
+    L.colW = Math.min(100, (vw - 24) / C);
+    L.boxH = Math.floor(Math.min(62, (queueH - 10) / 3.9));
+    L.boxW = Math.floor(Math.min(L.colW - 12, L.boxH * 1.3));
+    L.qx = ox + (vw - L.colW * C) / 2;
+    // fileiras inteiras + meia fileira cortada embaixo (mostra só um pedaço da próxima)
+    L.visible = Math.max(1, Math.floor((queueH - L.boxH * 0.55) / (L.boxH + 6)));
+    if (S) S.boardDirty = true;
+    woodCv = null; clothCv = null;
+    L.qClip = L.qy + L.visible * (L.boxH + 6) + L.boxH * 0.5;
+  }
+
+  const slotCount = () => Math.min(S.maxSlots, S.slots.length + 1);
+  function slotRect(i) {
+    const n = slotCount(), gap = 8, tw = n * L.ss + (n - 1) * gap;
+    return { x: L.ox + (L.vw - tw) / 2 + i * (L.ss + gap), y: L.slotY, w: L.ss, h: L.ss };
+  }
+  function queueRect(c, k) {
+    const col = S.columns[c], ax = col && col.ax != null ? col.ax : L.qx + c * L.colW;
+    return { x: ax + (L.colW - L.boxW) / 2, y: L.qy + k * (L.boxH + 6), w: L.boxW, h: L.boxH };
+  }
+  function pictureCenter(i) {
+    return { x: L.bx + ((i % S.W) + 1.5) * L.cs, y: L.by + (((i / S.W) | 0) + 1.5) * L.cs };
+  }
+  function holePos() {
+    const c = S.ring[S.holeIdx];
+    return { x: L.bx + (c.x + 0.5) * L.cs, y: L.by - 17 };
+  }
+
+  // ================= DESENHO =================
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    r = Math.min(r, w / 2, h / 2);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    const t = f < 0 ? 0 : 255, p = Math.abs(f);
+    r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
+    return `rgb(${r},${g},${b})`;
+  }
+  function circle(x, y, r, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); }
+
+  let ctxRef = ctx;
+  // cubo com volume: base escura embaixo (espessura), face de cima em degradê, filete de
+  // luz na borda de cima e brilho. Desenha em ctxRef (camada do quadro ou tela).
+  function drawCube(x, y, s, col) {
+    const c = ctxRef, p = Math.max(0.5, s * 0.045), r = s * 0.2;
+    const path = (X, Y, Wd, Ht, R) => {
+      c.beginPath(); R = Math.min(R, Wd / 2, Ht / 2);
+      c.moveTo(X + R, Y); c.arcTo(X + Wd, Y, X + Wd, Y + Ht, R); c.arcTo(X + Wd, Y + Ht, X, Y + Ht, R);
+      c.arcTo(X, Y + Ht, X, Y, R); c.arcTo(X, Y, X + Wd, Y, R); c.closePath();
+    };
+    const X = x + p, Y = y + p, S2 = s - 2 * p, lip = s * 0.17;
+    // sombra curta no pano
+    path(X + s * 0.04, Y + s * 0.07, S2, S2, r); c.fillStyle = 'rgba(40,30,20,.22)'; c.fill();
+    // espessura (lado de baixo)
+    path(X, Y, S2, S2, r); c.fillStyle = shade(col, -0.42); c.fill();
+    // face de cima
+    const g = c.createLinearGradient(0, Y, 0, Y + S2 - lip);
+    g.addColorStop(0, shade(col, 0.22)); g.addColorStop(0.55, col); g.addColorStop(1, shade(col, -0.08));
+    path(X, Y, S2, S2 - lip, r); c.fillStyle = g; c.fill();
+    if (s >= 9) {
+      c.lineWidth = Math.max(0.6, s * 0.05); c.strokeStyle = 'rgba(255,255,255,.35)';
+      c.beginPath(); c.moveTo(X + r, Y + c.lineWidth); c.lineTo(X + S2 - r, Y + c.lineWidth); c.stroke();
+      path(X + s * 0.16, Y + s * 0.13, s * 0.36, s * 0.14, s * 0.07); c.fillStyle = 'rgba(255,255,255,.5)'; c.fill();
+    }
+  }
+
+  // formiga vista de cima: abdômen, tórax e cabeça na cor da caixa, contorno escuro,
+  // 6 patas que alternam (andar de verdade), antenas e olhos. Virada para +x.
+  function drawAnt(x, y, s, col, ang, leg, moving) {
+    const dark = shade(col, -0.65), lw = Math.max(1.2, s * 0.12);
+    ctx.save();
+    ctx.translate(x, y);
+    // sombra
+    ctx.fillStyle = 'rgba(40,20,5,.22)';
+    ctx.beginPath(); ctx.ellipse(s * 0.1, s * 0.35, s * 1.15, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(ang);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = dark; ctx.lineWidth = lw * 1.2;
+    // patas: trípode alternado (1ª e 3ª de um lado com a 2ª do outro)
+    const ph = moving ? leg : 0;
+    for (let j = -1; j <= 1; j++) {
+      for (const side of [-1, 1]) {
+        const sw = Math.sin(ph + (j === 0 ? Math.PI : 0) + (side > 0 ? Math.PI : 0)) * s * 0.3;
+        const bx = j * s * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx + j * s * 0.25 + sw * 0.5, side * s * 0.5);
+        ctx.lineTo(bx + j * s * 0.55 + sw, side * s * 0.95);
+        ctx.stroke();
+      }
+    }
+    // antenas
+    ctx.lineWidth = lw * 0.8;
+    for (const side of [-1, 1]) {
+      const wig = moving ? Math.sin(leg * 0.7 + side) * s * 0.08 : 0;
+      ctx.beginPath(); ctx.moveTo(s * 0.75, side * s * 0.12);
+      ctx.quadraticCurveTo(s * 1.05, side * s * 0.45 + wig, s * 1.3, side * s * 0.38 + wig); ctx.stroke();
+    }
+    // corpo
+    ctx.strokeStyle = dark; ctx.lineWidth = lw;
+    const part = (cx, rx, ry, fill) => { ctx.beginPath(); ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
+    // cabeça e tórax marrom-escuro (formiga de verdade); o abdômen leva a cor da caixa
+    // corpo inteiro na cor da caixa, com contorno escuro (fica legível até a formiga branca)
+    part(-s * 0.62, s * 0.5, s * 0.42, col);
+    part(0, s * 0.27, s * 0.23, shade(col, -0.1));
+    part(s * 0.56, s * 0.36, s * 0.34, col);
+    // brilho e olhos
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    ctx.beginPath(); ctx.ellipse(-s * 0.78, -s * 0.15, s * 0.2, s * 0.1, -0.3, 0, Math.PI * 2); ctx.fill();
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s * 0.7, side * s * 0.15, s * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(s * 0.75, side * s * 0.15, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ponto à frente da cabeça, onde a formiga segura o bloco
+  function antMouth(a, s) { return { x: a.x + Math.cos(a.ang) * s * 1.3, y: a.y + Math.sin(a.ang) * s * 1.3 }; }
+
+  // caixa: pilha de fichas quadradas arredondadas (face de cima + 3 fichas embaixo)
+  function boxGeom(r) { return { cx: r.x + r.w / 2, top: r.y + r.h * 0.34, rx: Math.min(r.w, r.h) / 2 }; }
+  function drawBox(r, box, label, hidden, alpha, scale, ring) {
+    const col = hidden ? '#a29d94' : S.colors[box.color];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.translate(-cx, -cy);
+    const R = Math.min(r.w, r.h) * 0.3, faceH = r.h * 0.7, layer = (r.h - faceH) / 3;
+    if (ring) { rr(r.x - 3.5, r.y - 3.5, r.w + 7, r.h + 7, R + 3); ctx.fillStyle = '#fff'; ctx.fill(); }
+    // sombra no chão
+    ctx.fillStyle = 'rgba(40,20,5,.3)'; rr(r.x + 2, r.y + 5, r.w, r.h, R); ctx.fill();
+    // fichas de baixo (da mais funda para a de cima)
+    for (let k = 3; k >= 1; k--) {
+      const y = r.y + layer * k;
+      rr(r.x, y, r.w, faceH, R); ctx.fillStyle = shade(col, -0.25 - k * 0.07); ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = shade(col, -0.6); ctx.stroke();
+    }
+    // face de cima
+    const g = ctx.createLinearGradient(0, r.y, 0, r.y + faceH);
+    g.addColorStop(0, shade(col, 0.2)); g.addColorStop(1, shade(col, -0.06));
+    rr(r.x, r.y, r.w, faceH, R); ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = shade(col, -0.5); ctx.stroke();
+    // aro interno (borda da ficha)
+    rr(r.x + r.w * 0.09, r.y + faceH * 0.12, r.w * 0.82, faceH * 0.76, R * 0.75);
+    ctx.lineWidth = Math.max(1.5, r.h * 0.035); ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.stroke();
+    // brilho
+    rr(r.x + r.w * 0.16, r.y + faceH * 0.06, r.w * 0.4, faceH * 0.14, faceH * 0.07); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fill();
+    // número
+    const text = hidden ? '?' : String(label);
+    const fs = Math.round(Math.min(faceH * 0.62, r.w * (text.length > 2 ? 0.34 : text.length > 1 ? 0.44 : 0.6)));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 ${fs}px system-ui, sans-serif`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, fs * 0.22); ctx.strokeStyle = 'rgba(25,15,8,.8)'; ctx.strokeText(text, cx, r.y + faceH / 2 + 1);
+    ctx.fillStyle = '#fff'; ctx.fillText(text, cx, r.y + faceH / 2 + 1);
+    ctx.restore();
+  }
+
+  // cores e letras dos grupos de caixas ligadas
+  const LINK_COLORS = ['#ff5a8a', '#22c1a3', '#ffb020', '#8a63ff', '#3aa0ff', '#ff7a3a', '#7bd642', '#e04fd0'];
+  const linkColor = gid => LINK_COLORS[gid % LINK_COLORS.length];
+  const linkLetter = gid => 'ABCDEFGH'[gid % 8];
+
+  // fio entre duas caixas do mesmo grupo, na cor do grupo: sai da borda de uma e entra na
+  // borda da outra (não cobre os números das pontas)
+  function drawLink(r, r2, gid, colA, colB) {
+    const c1 = { x: r.x + r.w / 2, y: r.y + r.h / 2 }, c2 = { x: r2.x + r2.w / 2, y: r2.y + r2.h / 2 };
+    const dx = c2.x - c1.x, dy = c2.y - c1.y;
+    const out = (rc) => Math.min(dx ? (rc.w / 2 + 4) / Math.abs(dx) : 1e9, dy ? (rc.h / 2 + 4) / Math.abs(dy) : 1e9);
+    const t1 = out(r), t2 = out(r2);
+    if (t1 + t2 >= 1) {
+      // encostadas: um elo curto atravessando o vão
+      const m = { x: (c1.x + c2.x) / 2, y: (c1.y + c2.y) / 2 }, L2 = Math.hypot(dx, dy) || 1, ux = dx / L2, uy = dy / L2, h = 7;
+      seg({ x: m.x - ux * h, y: m.y - uy * h }, { x: m.x + ux * h, y: m.y + uy * h });
+    } else seg({ x: c1.x + dx * t1, y: c1.y + dy * t1 }, { x: c2.x - dx * t2, y: c2.y - dy * t2 });
+    function seg(a, b) {
+      const w = Math.max(5, Math.min(r.h, r2.h) * 0.16);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(30,15,5,.55)'; ctx.lineWidth = w + 3;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      // tubo na cor das próprias caixas (degradê de uma ponta à outra) com brilho
+      const gr = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      gr.addColorStop(0, colA || linkColor(gid)); gr.addColorStop(1, colB || linkColor(gid));
+      ctx.strokeStyle = gr; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = w * 0.3;
+      ctx.beginPath(); ctx.moveTo(a.x - 1, a.y - 1); ctx.lineTo(b.x - 1, b.y - 1); ctx.stroke();
+    }
+  }
+  // fio da fila entre caixas de colunas vizinhas (ra à esquerda, rb à direita).
+  // Sai da lateral de uma, desce/sobe pelo vão entre as colunas e entra na lateral da
+  // outra. Mesma fileira: elo reto e curto. Nunca passa por cima de outra caixa.
+  function drawElbow(ra, rb, colA, colB) {
+    const face = 0.35;   // meio da face de cima da caixa
+    const ya = ra.y + ra.h * face, yb = rb.y + rb.h * face;
+    const xa = ra.x + ra.w - 2, xb = rb.x + 2, gx = (ra.x + ra.w + rb.x) / 2;
+    const w = Math.max(6, Math.min(11, ra.h * 0.17, (rb.x - ra.x - ra.w) * 0.75));
+    const pts = Math.abs(ya - yb) < 1 ? [[xa, ya], [xb, yb]] : [[xa, ya], [gx, ya], [gx, yb], [xb, yb]];
+    const R = Math.min(w * 1.2, Math.abs(yb - ya) / 2);
+    const path = () => {
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let n = 1; n < pts.length - 1; n++) ctx.arcTo(pts[n][0], pts[n][1], pts[n + 1][0], pts[n + 1][1], R);
+      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    };
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    path(); ctx.strokeStyle = 'rgba(25,12,4,.65)'; ctx.lineWidth = w + 3.5; ctx.stroke();
+    const gr = ctx.createLinearGradient(xa, ya, xb, yb);
+    gr.addColorStop(0, colA); gr.addColorStop(1, colB);
+    path(); ctx.strokeStyle = gr; ctx.lineWidth = w; ctx.stroke();
+    ctx.translate(-w * 0.15, -w * 0.15);
+    path(); ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = w * 0.3; ctx.stroke();
+    ctx.restore();
+    // encaixes nas laterais das caixas
+    for (const [x, y, col] of [[xa, ya, colA], [xb, yb, colB]]) {
+      rr(x - w * 0.45, y - w * 0.85, w * 0.9, w * 1.7, w * 0.35);
+      ctx.fillStyle = shade(col, -0.25); ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(25,12,4,.7)'; ctx.stroke();
+    }
+  }
+  // haste vertical entre duas caixas ligadas da mesma coluna (ra em cima, rb embaixo):
+  // sai de baixo do número da de cima e entra na borda de cima da de baixo
+  function drawStick(ra, rb, colA, colB) {
+    const x = ra.x + ra.w / 2, ya = ra.y + ra.h * 0.66, yb = rb.y + rb.h * 0.1;
+    const w = Math.max(6, Math.min(11, ra.h * 0.17));
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(25,12,4,.65)'; ctx.lineWidth = w + 3.5;
+    ctx.beginPath(); ctx.moveTo(x, ya); ctx.lineTo(x, yb); ctx.stroke();
+    const gr = ctx.createLinearGradient(x, ya, x, yb);
+    gr.addColorStop(0, colA); gr.addColorStop(1, colB);
+    ctx.strokeStyle = gr; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x, ya); ctx.lineTo(x, yb); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = w * 0.3;
+    ctx.beginPath(); ctx.moveTo(x - w * 0.2, ya); ctx.lineTo(x - w * 0.2, yb); ctx.stroke();
+    ctx.restore();
+    for (const [y, col] of [[ya, colA], [yb, colB]]) {
+      rr(x - w * 0.85, y - w * 0.45, w * 1.7, w * 0.9, w * 0.35);
+      ctx.fillStyle = shade(col, -0.25); ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(25,12,4,.7)'; ctx.stroke();
+    }
+  }
+  // caixas ligadas: borda grossa na cor do grupo (mesma cor = mesmo grupo)
+  function drawGroupBorder(r, gid) {
+    const R = r.h * 0.46;
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(30,15,5,.45)';
+    rr(r.x - 4, r.y - 4, r.w + 8, r.h + 8, R); ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = linkColor(gid);
+    rr(r.x - 4, r.y - 4, r.w + 8, r.h + 8, R); ctx.stroke();
+  }
+
+  // ---- fundo de madeira (gerado uma vez) ----
+  let woodCv = null;
+  function buildWood() {
+    woodCv = document.createElement('canvas');
+    woodCv.width = cvs.width; woodCv.height = cvs.height;
+    const w = woodCv.getContext('2d');
+    w.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const gr = w.createLinearGradient(0, 0, 0, CH);
+    gr.addColorStop(0, '#d9a066'); gr.addColorStop(1, '#c48450');
+    w.fillStyle = gr; w.fillRect(0, 0, CW, CH);
+    const plank = 46;
+    for (let y = 0; y < CH; y += plank) {
+      w.fillStyle = 'rgba(90,50,20,.18)'; w.fillRect(0, y, CW, 1.5);
+      for (let k = 0; k < 7; k++) {
+        const yy = y + 6 + Math.random() * (plank - 10);
+        w.strokeStyle = `rgba(110,60,25,${0.05 + Math.random() * 0.07})`; w.lineWidth = 1 + Math.random() * 1.5;
+        w.beginPath(); w.moveTo(0, yy);
+        for (let x = 0; x <= CW; x += 40) w.lineTo(x, yy + Math.sin(x * 0.02 + k) * 2);
+        w.stroke();
+      }
+    }
+  }
+
+  // ---- toalha xadrez do tabuleiro (gerada uma vez por tamanho) ----
+  let clothCv = null;
+  function buildCloth() {
+    const bw = L.bw, bh = L.bh, cs = L.cs;
+    clothCv = document.createElement('canvas');
+    clothCv.width = Math.round(bw * DPR); clothCv.height = Math.round(bh * DPR);
+    clothCv.w = bw; clothCv.h = bh;
+    const c = clothCv.getContext('2d');
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const R = cs * 0.6;
+    c.beginPath(); c.moveTo(R, 0); c.arcTo(bw, 0, bw, bh, R); c.arcTo(bw, bh, 0, bh, R); c.arcTo(0, bh, 0, 0, R); c.arcTo(0, 0, bw, 0, R); c.closePath();
+    c.save(); c.clip();
+    c.fillStyle = '#f3f1e2'; c.fillRect(0, 0, bw, bh);
+    const sq = cs * 2;
+    c.fillStyle = 'rgba(132,170,120,.22)';
+    for (let x = 0; x < bw; x += sq * 2) c.fillRect(x, 0, sq, bh);
+    for (let y = 0; y < bh; y += sq * 2) c.fillRect(0, y, bw, sq);
+    c.restore();
+    c.strokeStyle = 'rgba(90,120,80,.45)'; c.lineWidth = 1.2; c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(R + 3, 3); c.arcTo(bw - 3, 3, bw - 3, bh - 3, R); c.arcTo(bw - 3, bh - 3, 3, bh - 3, R); c.arcTo(3, bh - 3, 3, 3, R); c.arcTo(3, 3, bw - 3, 3, R); c.stroke();
+  }
+
+  // ---- camada dos cubos ----
+  let boardCv = null;
+  function renderBoard() {
+    if (!boardCv) boardCv = document.createElement('canvas');
+    renderGrid(boardCv, S.grid);
+    S.boardDirty = false;
+  }
+  function renderGrid(cv, grid) {
+    const cs = L.cs;
+    cv.width = Math.round(L.bw * DPR); cv.height = Math.round(L.bh * DPR);
+    const save2 = ctx;
+    const b = cv.getContext('2d');
+    b.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // reaproveita drawCube trocando o contexto temporariamente
+    ctxRef = b;
+    for (let i = 0; i < grid.length; i++) {
+      const v = grid[i];
+      if (v < 0) continue;
+      drawCube(((i % S.W) + 1) * cs, (((i / S.W) | 0) + 1) * cs, cs, S.colors[v]);
+    }
+    ctxRef = save2;
+  }
+
+  // ---- entrada da fase: as fileiras de cubos caem no pano, de cima para baixo ----
+  const INTRO_T = 1.0;
+  const easeOutBack = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+  function drawBoardIntro() {
+    const { cs, bx, by, bw } = L;
+    for (let r = 0; r < S.H; r++) {
+      const t = Math.max(0, Math.min(1, (S.intro - (r / S.H) * 0.6) / 0.35));
+      if (t <= 0) continue;
+      const y = (r + 1) * cs, off = (1 - easeOutBack(t)) * -cs * 5;
+      ctx.globalAlpha = Math.min(1, t * 2);
+      ctx.drawImage(boardCv, 0, y * DPR, boardCv.width, cs * DPR, bx, by + y + off, bw, cs);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // ---- vitória: o desenho completo reaparece no pano com um brilho passando ----
+  let winCv = null;
+  function drawWinPicture() {
+    const { bx, by, bw, bh } = L, t = S.winT || 0;
+    if (!winCv || winCv.n !== S.n || winCv.cs !== L.cs) { winCv = document.createElement('canvas'); renderGrid(winCv, S.grid0); winCv.n = S.n; winCv.cs = L.cs; }
+    const a = Math.min(1, t / 0.8), sc = 0.94 + 0.06 * easeOutBack(a);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(bx + bw / 2, by + bh / 2); ctx.scale(sc, sc);
+    ctx.drawImage(winCv, -bw / 2, -bh / 2, bw, bh);
+    ctx.restore();
+    const k = (t - 0.5) / 1.0;
+    if (k > 0 && k < 1) {
+      const x = bx - bw * 0.4 + k * bw * 1.8;
+      const g = ctx.createLinearGradient(x - 60, by, x + 60, by + bh * 0.4);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh); ctx.restore();
+    }
+  }
+
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!woodCv || woodCv.width !== cvs.width || woodCv.height !== cvs.height) buildWood();
+    ctx.drawImage(woodCv, 0, 0, CW, CH);
+    if (screen !== 'game' || !S) { drawHub(); drawConfetti(); return; }
+    const { cs, bx, by, bw, bh } = L;
+
+    // toalha xadrez (verde-sálvia) com sombra e borda costurada
+    ctx.fillStyle = 'rgba(60,30,10,.28)'; rr(bx + 3, by + 6, bw, bh, cs * 0.6); ctx.fill();
+    if (!clothCv || clothCv.w !== bw || clothCv.h !== bh) buildCloth();
+    ctx.drawImage(clothCv, bx, by, bw, bh);
+
+    // cubos (desenhados numa camada guardada; só redesenha quando muda)
+    if (S.boardDirty || !boardCv) renderBoard();
+    if (S.intro != null && S.intro < INTRO_T) drawBoardIntro();
+    else ctx.drawImage(boardCv, bx, by, bw, bh);
+    if (S.state === 'won') drawWinPicture();
+
+    // formigueiro: buraco de terra na borda de cima
+    const h = holePos();
+    const hr = Math.max(16, Math.min(cs * 1.8, 26));
+    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(h.x + 2, h.y + 4, hr + 4, hr * 0.55 + 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a5a32'; ctx.beginPath(); ctx.ellipse(h.x, h.y, hr + 3, hr * 0.55 + 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5b3a1f'; ctx.beginPath(); ctx.ellipse(h.x, h.y, hr, hr * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+    const hg = ctx.createRadialGradient(h.x, h.y + hr * 0.1, 1, h.x, h.y, hr * 0.85);
+    hg.addColorStop(0, '#0d0804'); hg.addColorStop(1, '#3a2412');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.ellipse(h.x, h.y + 2, hr * 0.8, hr * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+
+    // progresso
+    const prog = S.total ? 1 - S.remaining / S.total : 1;
+    rr(bx, by + bh + 6, bw, 6, 3); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fill();
+    rr(bx, by + bh + 6, Math.max(6, bw * prog), 6, 3); ctx.fillStyle = '#5ccf6a'; ctx.fill();
+
+    // vagas
+    const shx = S.shake > 0 ? Math.sin(S.t * 70) * 5 * (S.shake / 0.35) : 0;
+    const n = slotCount();
+    for (let i = 0; i < n; i++) {
+      const r = slotRect(i); r.x += shx;
+      if (i === S.slots.length) {
+        rr(r.x, r.y, r.w, r.h, r.w * 0.18); ctx.fillStyle = 'rgba(80,40,15,.22)'; ctx.fill();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `${Math.round(r.h * 0.34)}px system-ui`; ctx.fillStyle = '#fff3dd';
+        ctx.fillText('📺', r.x + r.w / 2, r.y + r.h * 0.4);
+        ctx.font = `700 ${Math.round(r.h * 0.2)}px system-ui`;
+        ctx.fillText('+1', r.x + r.w / 2, r.y + r.h * 0.78);
+        continue;
+      }
+      rr(r.x, r.y, r.w, r.h, r.w * 0.2); ctx.fillStyle = 'rgba(90,45,15,.28)'; ctx.fill();
+      rr(r.x + 2, r.y + 2, r.w - 4, r.h - 3, r.w * 0.18); ctx.fillStyle = 'rgba(70,35,10,.14)'; ctx.fill();
+    }
+    const slotBox = i => { const r = slotRect(i); r.x += shx + (S.slots[i] && S.slots[i].slide || 0); return r; };
+    const drawSlot = i => {
+      const s = S.slots[i]; if (!s) return;
+      const waiting = s.home > 0 && (s.wait || 0) > 0.6 && S.ants.every(a => a.box !== s.box);
+      const r = slotBox(i);
+      drawBox(r, s.box, s.home > 0 ? s.home : '✓', false, waiting ? 0.6 : 1, 1 + s.pop * 0.08);
+      // esperando: nenhum bloco dessa cor alcançável agora (outra cor precisa abrir caminho)
+      if (waiting) {
+        const bob = Math.sin(S.t * 3) * 2;
+        ctx.font = `900 ${Math.round(r.h * 0.3)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,25,10,.7)';
+        ctx.strokeText('z z', r.x + r.w * 0.72, r.y - 4 + bob); ctx.fillStyle = '#fff'; ctx.fillText('z z', r.x + r.w * 0.72, r.y - 4 + bob);
+      }
+    };
+    const slotGroups = new Map();
+    S.slots.forEach((o, i) => { if (o && o.box.group != null) { if (!slotGroups.has(o.box.group)) slotGroups.set(o.box.group, []); slotGroups.get(o.box.group).push(i); } });
+    for (let i = 0; i < S.slots.length; i++) drawSlot(i);
+    for (const [gid, idxs] of slotGroups) for (let n = 1; n < idxs.length; n++) drawLink(slotBox(idxs[n - 1]), slotBox(idxs[n]), gid, S.colors[S.slots[idxs[n - 1]].box.color], S.colors[S.slots[idxs[n]].box.color]);
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(L.ox - 10, L.qy - 12, L.vw + 20, L.qClip - L.qy + 12); ctx.clip();
+    const qBox = (c, k) => {
+      const r = queueRect(c, k), box = S.columns[c][k], front = k === 0;
+      drawBox(r, box, box.count, box.hidden && !front, front ? 1 : 0.92, 1, front);
+      if (k < L.visible && (S.mode === 'grab' || S.mode === 'vacuum')) {
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,200,40,' + (0.5 + 0.4 * Math.sin(S.t * 6)) + ')';
+        rr(r.x - 3, r.y - 3, r.w + 6, r.h + 6, r.h * 0.28); ctx.stroke();
+      }
+    };
+    // de cima para baixo: a fileira de baixo fica por cima
+    const maxK = Math.max(0, ...S.columns.map(c => Math.min(L.visible + 1, c.length)));
+    // fios: tubo grosso na cor das caixas, sai do meio da caixa de cima (por cima dela)
+    // e entra por baixo da caixa de baixo (que é desenhada depois)
+    const tubes = [];
+    {
+      const gm = new Map();
+      for (let c = 0; c < S.columns.length; c++) S.columns[c].forEach((b, k) => {
+        if (b.group == null) return;
+        if (!gm.has(b.group)) gm.set(b.group, []);
+        gm.get(b.group).push({ c, k });
+      });
+      // o grupo é uma corrente de colunas vizinhas: liga cada caixa à da coluna ao lado
+      // na mesma coluna: liga cada caixa à de baixo (haste vertical);
+      // entre colunas vizinhas: liga o par de caixas com a menor diferença de fileira
+      for (const list of gm.values()) {
+        const byCol = new Map();
+        for (const p of list) { if (!byCol.has(p.c)) byCol.set(p.c, []); byCol.get(p.c).push(p); }
+        const cols = [...byCol.keys()].sort((x, y) => x - y);
+        for (const c of cols) {
+          const l = byCol.get(c).sort((p, q) => p.k - q.k);
+          for (let n = 1; n < l.length; n++) tubes.push({ a: l[n - 1], b: l[n], v: true });
+        }
+        for (let n = 1; n < cols.length; n++) {
+          let best = null;
+          for (const p of byCol.get(cols[n - 1])) for (const q of byCol.get(cols[n])) {
+            if (!best || Math.abs(p.k - q.k) < Math.abs(best.a.k - best.b.k)) best = { a: p, b: q };
+          }
+          tubes.push(best);
+        }
+      }
+    }
+    for (let k = 0; k < maxK; k++) for (let c = 0; c < S.columns.length; c++) if (k < S.columns[c].length) qBox(c, k);
+    // fios por cima das caixas, mas só no vão entre as caixas: nunca cobrem um número
+    for (const t of tubes) {
+      if (Math.min(t.a.k, t.b.k) > L.visible) continue;
+      const ca = S.colors[S.columns[t.a.c][t.a.k].color], cb = S.colors[S.columns[t.b.c][t.b.k].color];
+      if (t.v) drawStick(queueRect(t.a.c, t.a.k), queueRect(t.b.c, t.b.k), ca, cb);
+      else drawElbow(queueRect(t.a.c, t.a.k), queueRect(t.b.c, t.b.k), ca, cb);
+    }
+    // degradê no corte de baixo da fila
+    const fade = ctx.createLinearGradient(0, L.qClip - L.boxH * 0.45, 0, L.qClip);
+    fade.addColorStop(0, 'rgba(196,132,80,0)'); fade.addColorStop(1, 'rgba(196,132,80,.95)');
+    ctx.fillStyle = fade; ctx.fillRect(L.ox - 10, L.qClip - L.boxH * 0.45, L.vw + 20, L.boxH * 0.45);
+    ctx.restore();
+
+    // tela larga: formigueiro de saída embaixo do tabuleiro
+    if (L.wide) {
+      const ec = ringCenter(S.entryIdx), ex = ec.x, ey = ec.y + cs * 1.2, er = Math.max(12, cs * 0.9);
+      ctx.fillStyle = '#7a4a26'; ctx.beginPath(); ctx.ellipse(ex, ey, er, er * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1f130a'; ctx.beginPath(); ctx.ellipse(ex, ey + 1, er * 0.75, er * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // formigas
+    const as = Math.max(6, Math.min(cs * 1.05, 13));   // ~2,2 blocos de comprimento
+    const cube = cs;
+    ctxRef = ctx;
+    // formigas por cima de tudo (como no jogo de referência); elas só andam nos vãos
+    for (const a of S.ants) drawAnt(a.x, a.y, as, S.colors[a.c], a.ang, a.leg, a.pause <= 0);
+    // blocos por cima de todas as formigas (nenhuma formiga cobre o bloco da outra)
+    for (const a of S.ants) {
+      if (!a.has) continue;
+      // bloco: sai do lugar dele na imagem, vai para a boca da formiga e vai junto até o formigueiro
+      const m = antMouth(a, as), t = a.lift == null ? 1 : a.lift;
+      const e = t * t * (3 - 2 * t);
+      const x = a.from.x + (m.x - a.from.x) * e, y = a.from.y + (m.y - a.from.y) * e - Math.sin(e * Math.PI) * cs * 0.35;
+      const sz = cube * (1 - 0.08 * e);
+      ctx.fillStyle = 'rgba(30,15,5,.55)'; rr(x - sz / 2 - 1.5, y - sz / 2 - 1, sz + 3, sz + 3, sz * 0.28); ctx.fill();
+      drawCube(x - sz / 2, y - sz / 2, sz, S.colors[a.c]);
+    }
+
+    // cubos voando até a formiga
+    for (const f of S.flies) {
+      const x = f.from.x + (f.ant.x - f.from.x) * f.t, y = f.from.y + (f.ant.y - f.from.y) * f.t - Math.sin(f.t * Math.PI) * cs;
+      drawCube(x - cs / 2, y - cs / 2, cs, f.col);
+    }
+
+    // partículas
+    for (const p of S.parts) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.col;
+      ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
+    }
+    ctx.globalAlpha = 1;
+    drawConfetti();
+  }
+
+  function burst(pos, col, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 120;
+      S.parts.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 1, col, s: 3 + Math.random() * 4 });
+    }
+  }
+  function updateParts(dt) {
+    for (let i = S.parts.length - 1; i >= 0; i--) {
+      const p = S.parts[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.life -= dt * 1.6;
+      if (p.life <= 0) S.parts.splice(i, 1);
+    }
+  }
+
+
+  // ================= TELAS: HUB, LOJA, COLEÇÃO =================
+  let screen = 'hub';
+  const hub = { t: 0, cv: null, popAt: 0, ants: [], rect: null, level: 0 };
+
+  function fade(fn) {
+    $('#fade').classList.add('on');
+    setTimeout(() => { fn(); requestAnimationFrame(() => setTimeout(() => $('#fade').classList.remove('on'), 60)); }, 320);
+  }
+  function setGameUi(on) {
+    $('#hud').hidden = !on; $('#boosters').hidden = !on;
+    $('#hub').hidden = on; $('#tabbar').hidden = on;
+    if (on) { $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
+    $('#winCard').hidden = true;
+  }
+  function goGame(n) {
+    sfx('whoosh');
+    fade(() => { screen = 'game'; setGameUi(true); startLevel(n); });
+  }
+  function goHub(bump) {
+    sfx('whoosh');
+    fade(() => {
+      showHubNow();
+      if (bump) {
+        const b = $('#btnPlay'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+        setTimeout(() => b.classList.remove('bump'), 700);
+        confettiBurst(70);
+      }
+    });
+  }
+  function showHubNow() {
+    screen = 'hub'; S = null; hideModal(); setMode(null);
+    setGameUi(false); setTab('hub');
+    hub.cv = null; hub.popAt = hub.t;
+    refreshHud();
+  }
+  function setTab(name) {
+    $('#shop').hidden = name !== 'shop';
+    $('#colecao').hidden = name !== 'colecao';
+    document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    if (name === 'colecao') buildCollection();
+  }
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  document.querySelectorAll('[data-soon]').forEach(b => b.addEventListener('click', () => showModal({
+    title: b.dataset.soon, text: 'Em breve! 🐜', buttons: [{ label: 'Ok', onClick: hideModal }],
+  })));
+  $('#btnPlay').addEventListener('click', () => { unlockAudio(); playLevel(save.level); });
+  function openSettings() {
+    showModal({
+      title: 'Ajustes', text: '',
+      buttons: [
+        { label: (save.sound ? '🔊 Efeitos: ligados' : '🔇 Efeitos: desligados'), cls: 'ghost', onClick: () => { toggleSound(); openSettings(); } },
+        { label: (save.music ? '🎵 Música: ligada' : '🎵 Música: desligada'), cls: 'ghost', onClick: () => { toggleMusic(); openSettings(); } },
+        { label: 'Fechar', onClick: hideModal },
+      ],
+    });
+  }
+  $('#btnGear').addEventListener('click', openSettings);
+
+  // prévia do desenho da fase atual numa plaquinha, com formigas andando em volta
+  function buildHub() {
+    const cfg = levelConfig(save.level);
+    const rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+    const W = rows[0].length, H = rows.length;
+    const top = 150, bottom = CH - 240, side = CW < 560 ? 76 : (CW - 400) / 2;
+    const pw = Math.max(120, CW - side * 2), ph = Math.max(120, bottom - top);
+    const cs = Math.max(3, Math.min(12, Math.floor(Math.min((pw - 24) / W, (ph - 24) / H))));
+    const pad = Math.max(8, cs * 1.4), w = W * cs + pad * 2, h = H * cs + pad * 2;
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR);
+    const c = cv.getContext('2d');
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const R = Math.min(18, pad * 1.4);
+    const path = () => { c.beginPath(); c.moveTo(R, 0); c.arcTo(w, 0, w, h, R); c.arcTo(w, h, 0, h, R); c.arcTo(0, h, 0, 0, R); c.arcTo(0, 0, w, 0, R); c.closePath(); };
+    path(); c.fillStyle = '#f6e7e2'; c.fill();
+    c.save(); path(); c.clip();
+    const sq = Math.max(10, cs * 3); c.fillStyle = 'rgba(229,140,150,.16)';
+    for (let x = 0; x < w; x += sq * 2) c.fillRect(x, 0, sq, h);
+    for (let y = 0; y < h; y += sq * 2) c.fillRect(0, y, w, sq);
+    c.restore();
+    const keep = ctxRef; ctxRef = c;
+    const cols = new Set();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const ch = rows[y][x];
+      if (ch === '.') continue;
+      cols.add(COLORS[ch]);
+      drawCube(pad + x * cs, pad + y * cs, cs, COLORS[ch]);
+    }
+    ctxRef = keep;
+    hub.cv = cv; hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level;
+    hub.rect = { x: (CW - w) / 2, y: top + (ph - h) / 2, w, h };
+    const pal = [...cols];
+    hub.ants = Array.from({ length: 6 }, (_, i) => ({ u0: i / 6 + Math.random() * 0.05, col: pal[Math.floor(Math.random() * pal.length)] || '#e5484d' }));
+    // etiqueta de dificuldade e tamanho
+    const D = cfg.D, d = $('#hubDiff');
+    const [txt, cls] = D < 0.3 ? ['Fácil', 'easy'] : D < 0.6 ? ['Normal', 'normal'] : D < 0.85 ? ['Difícil', 'hard'] : ['Muito difícil', 'vhard'];
+    d.textContent = txt; d.className = 'diff ' + cls;
+    $('#hubCubes').textContent = countCubes(cfg.rows) + ' blocos';
+  }
+  function drawHub() {
+    if (!hub.cv || hub.cw !== CW || hub.ch !== CH || hub.level !== save.level) buildHub();
+    const r = hub.rect, t = hub.t - hub.popAt;
+    const e = easeOutBack(Math.min(1, t / 0.55));
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + Math.sin(hub.t * 1.6) * 2);
+    ctx.scale(e, e);
+    ctx.fillStyle = 'rgba(60,30,10,.3)'; rr(-r.w / 2 + 4, -r.h / 2 + 8, r.w, r.h, 18); ctx.fill();
+    ctx.fillStyle = '#8a5530'; rr(-r.w / 2 - 6, -r.h / 2 - 6, r.w + 12, r.h + 12, 22); ctx.fill();
+    ctx.drawImage(hub.cv, -r.w / 2, -r.h / 2, r.w, r.h);
+    ctx.restore();
+    if (t < 0.4) return;
+    // formigas carregando cubos em volta da plaquinha
+    const m = 14, x0 = r.x - m, y0 = r.y - m, w = r.w + 2 * m, h = r.h + 2 * m, per = 2 * (w + h);
+    const at = u => {
+      let d = ((u % 1) + 1) % 1 * per;
+      if (d < w) return [x0 + d, y0, 0];
+      d -= w; if (d < h) return [x0 + w, y0 + d, Math.PI / 2];
+      d -= h; if (d < w) return [x0 + w - d, y0 + h, Math.PI];
+      d -= w; return [x0, y0 + h - d, -Math.PI / 2];
+    };
+    for (const a of hub.ants) {
+      const [x, y, ang] = at(a.u0 + hub.t * 26 / per);
+      drawAnt(x, y, 7, '#5b3a1f', ang, hub.t * 16, true);
+      const keep = ctxRef; ctxRef = ctx;
+      drawCube(x + Math.cos(ang) * 10 - 4.5, y + Math.sin(ang) * 10 - 4.5, 9, a.col);
+      ctxRef = keep;
+    }
+  }
+
+  // coleção: desenhos das fases já vencidas (as mais novas primeiro)
+  function buildCollection() {
+    const grid = $('#colGrid'); grid.innerHTML = '';
+    const done = save.level - 1, show = Math.min(done, 60);
+    $('#colSub').textContent = done > 0 ? `${done} desenho${done > 1 ? 's' : ''} completo${done > 1 ? 's' : ''}` : '';
+    if (!done) { grid.innerHTML = '<div class="col-empty">Vença fases para encher sua coleção de desenhos!</div>'; return; }
+    for (let k = 0; k < show; k++) {
+      const n = done - k, cfg = levelConfig(n);
+      const rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+      const px = 3, cv = document.createElement('canvas');
+      cv.width = rows[0].length * px; cv.height = rows.length * px;
+      const c = cv.getContext('2d');
+      rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = COLORS[r[x]]; c.fillRect(x * px, y * px, px - 0.5, px - 0.5); } });
+      const card = document.createElement('div');
+      card.className = 'col-card'; card.style.animationDelay = Math.min(k, 20) * 25 + 'ms';
+      card.appendChild(cv);
+      card.appendChild(document.createTextNode(`${n} · ${cfg.name || 'Fase ' + n}`));
+      grid.appendChild(card);
+    }
+  }
+
+  // ---- confete ----
+  const conf = [];
+  const CONF_COLORS = ['#e5484d', '#ffd23a', '#46a758', '#3e8ef7', '#8e4ec6', '#ff93b6', '#f7801a', '#3fd0e8'];
+  function confettiBurst(n) {
+    for (let i = 0; i < n; i++) conf.push({
+      x: Math.random() * CW, y: -10 - Math.random() * CH * 0.5, vx: (Math.random() - 0.5) * 50, vy: 80 + Math.random() * 120,
+      r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 12, w: 6 + Math.random() * 6, h: 4 + Math.random() * 4,
+      col: CONF_COLORS[i % CONF_COLORS.length], ph: Math.random() * 6.28,
+    });
+  }
+  function updateConfetti(dt) {
+    for (let i = conf.length - 1; i >= 0; i--) {
+      const c = conf[i];
+      c.x += (c.vx + Math.sin(hub.t * 3 + c.ph) * 30) * dt; c.y += c.vy * dt; c.vy = Math.min(220, c.vy + 60 * dt); c.r += c.vr * dt;
+      if (c.y > CH + 20) conf.splice(i, 1);
+    }
+  }
+  function drawConfetti() {
+    for (const c of conf) {
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.scale(1, Math.cos(c.r * 1.3));
+      ctx.fillStyle = c.col; ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+  }
+
+  // ================= UI =================
+  function refreshHud() {
+    $('#lvl').textContent = 'Fase ' + (S ? S.n : save.level);
+    const coinsHtml = '<i class="coin"></i>' + (save.coins - coinHold);
+    const livesTxt = '❤️ ' + save.lives + (save.lives < MAX_LIVES && save.livesAt ? ' · ' + fmtTime(save.livesAt - Date.now()) : (save.lives >= MAX_LIVES ? ' Cheio' : ''));
+    $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml;
+    $('#lives').textContent = livesTxt; $('#hubLives').textContent = livesTxt;
+    $('#btnPlayTxt').textContent = 'Fase ' + save.level;
+    const tl = turboLeft();
+    $('#btnSpeed').textContent = tl > 0 ? '⏩ ' + fmtTime(turboLeft()) : '⏩📺';
+    $('#btnSpeed').classList.toggle('on', tl > 0 || !!(S && S.auto));
+    document.querySelectorAll('#boosters button').forEach(el => {
+      const n = save.boosters[el.dataset.b];
+      const bd = el.querySelector('.bd');
+      bd.textContent = n > 0 ? n : '📺';
+      bd.classList.toggle('adbadge', n <= 0);
+    });
+  }
+  setInterval(() => { tickLives(); refreshHud(); }, 1000);
+
+  function showModal({ title, text, buttons }) {
+    if (S) S.paused = true;
+    const m = $('#modal');
+    m.querySelector('h2').textContent = title;
+    m.querySelector('p').textContent = text || '';
+    const box = m.querySelector('.btns');
+    box.innerHTML = '';
+    for (const b of buttons) {
+      const el = document.createElement('button');
+      el.textContent = b.label;
+      if (b.cls) el.className = b.cls;
+      if (b.disabled) el.disabled = true;
+      el.onclick = b.onClick;
+      box.appendChild(el);
+    }
+    m.hidden = false;
+  }
+  function hideModal() { $('#modal').hidden = true; if (S) S.paused = false; }
+
+  let toastTimer = 0;
+  function toast(msg, ms) {
+    if (S && S.dry) return;
+    const t = $('#toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 1500);
+  }
+
+  // ================= SOM (audio.js) =================
+  function unlockAudio() { Sound.init(); }
+  function sfx(type) {
+    if (S && S.dry) return;
+    Sound.sfx(type);
+  }
+  Sound.setSfx(save.sound); Sound.setMusic(save.music);
+  ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, unlockAudio, { passive: true }));
+  document.addEventListener('click', e => { if (e.target.closest('#hub button, #tabbar button, #modal button')) sfx('tap'); });
+
+  // ================= START =================
+  let lastT = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    if (screen === 'game') update(dt);
+    updateConfetti(dt);
+    hub.t += dt;
+    draw();
+    requestAnimationFrame(frame);
+  }
+  layout();
+  tickLives();
+  showHubNow();
+  requestAnimationFrame(frame);
+
+  // para testes no console
+  window.__game = {
+    // usado só para montar fases.js: gera a fase do jeito normal e devolve compactada
+    buildLevelData(n) {
+      const keep = typeof PRE_LEVELS !== 'undefined' ? PRE_LEVELS[n] : undefined;
+      if (keep) delete PRE_LEVELS[n];
+      startLevel(n);
+      if (keep) PRE_LEVELS[n] = keep;
+      return encodeLevel(S.cfg.rows, S.cfg.slots || BASE_SLOTS, S.columns);
+    },
+    get S() { return S; }, L, startLevel, queueRect, slotRect, continueAfterLose, update, save: () => save };
+})();
