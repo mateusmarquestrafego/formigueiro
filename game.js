@@ -781,11 +781,24 @@
     S.columns.forEach((col, c) => {
       if (!col.length) return;
       const d = document.createElement('div'); d.className = 'hook-col';
-      col.slice(0, HOOK_DEPTH).forEach((box, k) => {
+      // só dá para puxar até 1 fileira abaixo do que já aparece na tela; as de baixo
+      // aparecem cinzas e borradas (não revelam cor nem número: nada de espiar a fila)
+      const reach = L.visible + 1;
+      col.slice(0, reach + 2).forEach((box, k) => {
+        if (k >= reach) { const z = document.createElement('div'); z.className = 'hook-chip blur'; d.appendChild(z); return; }
+        if (box.hidden && k > 0) {
+          const z = document.createElement('button'); z.className = 'hook-chip unknown'; z.textContent = '?';
+          z.addEventListener('click', () => pick(box));
+          d.appendChild(z); return;
+        }
         const b = document.createElement('button'), hex = S.colors[box.color];
         b.className = 'hook-chip' + (box.group != null ? ' link' : '') + (k === 0 ? ' front' : '') + (lum(hex) > 170 ? ' dark' : '');
         b.style.background = hex; b.textContent = box.count;
-        b.addEventListener('click', () => {
+        b.addEventListener('click', () => pick(box));
+        d.appendChild(b);
+      });
+      wrap.appendChild(d);
+      function pick(box) {
           if (!S || S.state !== 'play') { closeHook(); return; }
           const kk = S.columns[c].indexOf(box); if (kk < 0) { closeHook(); return; }
           // onde cada caixa do grupo estava (as fundas saem do corte de baixo da fila)
@@ -797,10 +810,7 @@
             S.slots.forEach((sl, i) => { if (sl && from.has(sl.box)) { sl.hooked = true; sl.cd += 0.9; items.push({ s: sl, i, from: from.get(sl.box) }); } });
             S.fx.push({ type: 'hook', t: 0, dur: 0.9, items });
           }
-        });
-        d.appendChild(b);
-      });
-      wrap.appendChild(d);
+      }
     });
     $('#hook').hidden = false; S.paused = true;
     document.querySelectorAll('#boosters button').forEach(el => el.classList.toggle('active', el.dataset.b === 'grab'));

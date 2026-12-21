@@ -173,3 +173,5 @@ button.side:active .ic { transform: scale(.9); }
 .hook-chip.front { outline: 3px solid #ffd23a; outline-offset: 1px; }
 #boosters .vd { position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); white-space: nowrap; background: #46a758; color: #fff; font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 999px; box-shadow: 0 2px 0 #2f7a3c; }
 #boosters .vd:active { transform: translateX(-50%) scale(.92); }
+.hook-chip.blur { background: #cbbd9f; filter: blur(3px); opacity: .7; box-shadow: none; pointer-events: none; }
+.hook-chip.unknown { background: #8b7a62; color: #fff8e6; }
