@@ -1489,28 +1489,12 @@
     const pw = Math.max(120, CW - side * 2), ph = Math.max(120, bottom - top);
     const cs = Math.max(3, Math.min(12, Math.floor(Math.min((pw - 24) / W, (ph - 24) / H))));
     const pad = Math.round(Math.max(8, cs * 1.4)), w = W * cs + pad * 2, h = H * cs + pad * 2;
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR);
-    const c = cv.getContext('2d');
-    c.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const R = Math.min(18, pad * 1.4);
-    const path = () => { c.beginPath(); c.moveTo(R, 0); c.arcTo(w, 0, w, h, R); c.arcTo(w, h, 0, h, R); c.arcTo(0, h, 0, 0, R); c.arcTo(0, 0, w, 0, R); c.closePath(); };
-    path(); c.fillStyle = '#f6e7e2'; c.fill();
-    c.save(); path(); c.clip();
-    const sq = Math.max(10, cs * 3); c.fillStyle = 'rgba(229,140,150,.16)';
-    for (let x = 0; x < w; x += sq * 2) c.fillRect(x, 0, sq, h);
-    for (let y = 0; y < h; y += sq * 2) c.fillRect(0, y, w, sq);
-    c.restore();
-    const keep = ctxRef; ctxRef = c;
+    // A plaquinha é desenhada direto na tela a cada quadro (como as formigas), sem imagem
+    // pronta no meio: no iPhone a cópia da imagem pronta saía borrada.
     const cols = new Set();
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const ch = rows[y][x];
-      if (ch === '.') continue;
-      cols.add(COLORS[ch]);
-      drawCube(pad + x * cs, pad + y * cs, cs, COLORS[ch]);
-    }
-    ctxRef = keep;
-    hub.cv = cv; hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level; hub.dpr = DPR;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rows[y][x] !== '.') cols.add(COLORS[rows[y][x]]);
+    hub.cv = true; hub.rows = rows; hub.W = W; hub.H = H; hub.cs = cs; hub.pad = pad;
+    hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level; hub.dpr = DPR;
     hub.rect = { x: Math.round((CW - w) / 2), y: Math.round(top + (ph - h) / 2), w, h };
     const pal = [...cols];
     hub.ants = Array.from({ length: 6 }, (_, i) => ({ u0: i / 6 + Math.random() * 0.05, col: pal[Math.floor(Math.random() * pal.length)] || '#e5484d' }));
@@ -1520,20 +1504,31 @@
     d.textContent = txt; d.className = 'diff ' + cls;
     $('#hubCubes').textContent = countCubes(cfg.rows) + ' blocos';
   }
+  // plaquinha rosa com xadrez e o desenho da fase, em coordenadas da tela (cubos alinhados ao pixel)
+  function paintHubPlate(X, Y) {
+    const { w, h, cs, pad, rows, W, H } = hub, R = Math.min(18, pad * 1.4);
+    ctx.fillStyle = '#f6e7e2'; rr(X, Y, w, h, R); ctx.fill();
+    ctx.save(); rr(X, Y, w, h, R); ctx.clip();
+    const sq = Math.max(10, cs * 3); ctx.fillStyle = 'rgba(229,140,150,.16)';
+    for (let x = 0; x < w; x += sq * 2) ctx.fillRect(X + x, Y, sq, h);
+    for (let y = 0; y < h; y += sq * 2) ctx.fillRect(X, Y + y, w, sq);
+    ctx.restore();
+    const keep = ctxRef; ctxRef = ctx;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const ch = rows[y][x];
+      if (ch !== '.') drawCube(X + pad + x * cs, Y + pad + y * cs, cs, COLORS[ch]);
+    }
+    ctxRef = keep;
+  }
   function drawHub() {
     if (!hub.cv || hub.cw !== CW || hub.ch !== CH || hub.level !== save.level || hub.dpr !== DPR) buildHub();
     const r = hub.rect, t = hub.t - hub.popAt;
     const e = easeOutBack(Math.min(1, t / 0.55));
-    // Parada, a imagem é copiada pixel a pixel (sem reamostrar = nítida). Só durante o
-    // "pulo" de entrada ela escala.
-    // parada depois da entrada (balanço em degraus de pixel ficava tremido)
-    const bob = 0;
     ctx.save();
     if (e < 0.999) { ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(e, e); ctx.translate(-r.x - r.w / 2, -r.y - r.h / 2); }
     ctx.fillStyle = 'rgba(60,30,10,.3)'; rr(r.x + 4, r.y + 8, r.w, r.h, 18); ctx.fill();
     ctx.fillStyle = '#8a5530'; rr(r.x - 6, r.y - 6, r.w + 12, r.h + 12, 22); ctx.fill();
-    if (e < 0.999) ctx.drawImage(hub.cv, r.x, r.y, r.w, r.h);
-    else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(hub.cv, Math.round(r.x * DPR), Math.round((r.y + bob) * DPR)); }
+    paintHubPlate(r.x, r.y);
     ctx.restore();
     if (t < 0.4) return;
     // formigas carregando cubos em volta da plaquinha
