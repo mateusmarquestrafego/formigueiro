@@ -1193,6 +1193,13 @@
     ctxRef = save2;
   }
 
+  // copia uma camada pronta 1:1 nos pixels da tela (sem esticar nem reamostrar = nítido)
+  function blitExact(img, x, y) {
+    const m = ctx.getTransform();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(m.e + x * m.a), Math.round(m.f + y * m.d));
+    ctx.restore();
+  }
   // ---- entrada da fase: as fileiras de cubos caem no pano, de cima para baixo ----
   const INTRO_T = 1.0;
   const easeOutBack = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
@@ -1236,13 +1243,13 @@
 
     // toalha xadrez (verde-sálvia) com sombra e borda costurada
     ctx.fillStyle = 'rgba(60,30,10,.28)'; rr(bx + 3, by + 6, bw, bh, cs * 0.6); ctx.fill();
-    if (!clothCv || clothCv.w !== bw || clothCv.h !== bh) buildCloth();
-    ctx.drawImage(clothCv, bx, by, bw, bh);
+    if (!clothCv || clothCv.w !== bw || clothCv.h !== bh || clothCv.dpr !== DPR) { buildCloth(); clothCv.dpr = DPR; }
+    blitExact(clothCv, bx, by);
 
     // cubos (desenhados numa camada guardada; só redesenha quando muda)
-    if (S.boardDirty || !boardCv) renderBoard();
+    if (S.boardDirty || !boardCv || boardCv.dpr !== DPR) { renderBoard(); boardCv.dpr = DPR; }
     if (S.intro != null && S.intro < INTRO_T) drawBoardIntro();
-    else ctx.drawImage(boardCv, bx, by, bw, bh);
+    else blitExact(boardCv, bx, by);
     if (S.state === 'won') drawWinPicture();
 
     // formigueiro: buraco de terra na borda de cima
@@ -1473,7 +1480,7 @@
     const top = 150, bottom = CH - 240, side = CW < 560 ? 76 : (CW - 400) / 2;
     const pw = Math.max(120, CW - side * 2), ph = Math.max(120, bottom - top);
     const cs = Math.max(3, Math.min(12, Math.floor(Math.min((pw - 24) / W, (ph - 24) / H))));
-    const pad = Math.max(8, cs * 1.4), w = W * cs + pad * 2, h = H * cs + pad * 2;
+    const pad = Math.round(Math.max(8, cs * 1.4)), w = W * cs + pad * 2, h = H * cs + pad * 2;
     const cv = document.createElement('canvas');
     cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR);
     const c = cv.getContext('2d');
@@ -1495,8 +1502,8 @@
       drawCube(pad + x * cs, pad + y * cs, cs, COLORS[ch]);
     }
     ctxRef = keep;
-    hub.cv = cv; hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level;
-    hub.rect = { x: (CW - w) / 2, y: top + (ph - h) / 2, w, h };
+    hub.cv = cv; hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level; hub.dpr = DPR;
+    hub.rect = { x: Math.round((CW - w) / 2), y: Math.round(top + (ph - h) / 2), w, h };
     const pal = [...cols];
     hub.ants = Array.from({ length: 6 }, (_, i) => ({ u0: i / 6 + Math.random() * 0.05, col: pal[Math.floor(Math.random() * pal.length)] || '#e5484d' }));
     // etiqueta de dificuldade e tamanho
@@ -1506,15 +1513,19 @@
     $('#hubCubes').textContent = countCubes(cfg.rows) + ' blocos';
   }
   function drawHub() {
-    if (!hub.cv || hub.cw !== CW || hub.ch !== CH || hub.level !== save.level) buildHub();
+    if (!hub.cv || hub.cw !== CW || hub.ch !== CH || hub.level !== save.level || hub.dpr !== DPR) buildHub();
     const r = hub.rect, t = hub.t - hub.popAt;
     const e = easeOutBack(Math.min(1, t / 0.55));
+    // Parada, a imagem é copiada pixel a pixel (sem reamostrar = nítida). Só durante o
+    // "pulo" de entrada ela escala; o balanço sobe/desce em pixels inteiros da tela.
+    const bob = Math.round(Math.sin(hub.t * 1.6) * 2 * DPR) / DPR;
     ctx.save();
-    ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + Math.sin(hub.t * 1.6) * 2);
-    ctx.scale(e, e);
-    ctx.fillStyle = 'rgba(60,30,10,.3)'; rr(-r.w / 2 + 4, -r.h / 2 + 8, r.w, r.h, 18); ctx.fill();
-    ctx.fillStyle = '#8a5530'; rr(-r.w / 2 - 6, -r.h / 2 - 6, r.w + 12, r.h + 12, 22); ctx.fill();
-    ctx.drawImage(hub.cv, -r.w / 2, -r.h / 2, r.w, r.h);
+    if (e < 0.999) { ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(e, e); ctx.translate(-r.x - r.w / 2, -r.y - r.h / 2); }
+    else ctx.translate(0, bob);
+    ctx.fillStyle = 'rgba(60,30,10,.3)'; rr(r.x + 4, r.y + 8, r.w, r.h, 18); ctx.fill();
+    ctx.fillStyle = '#8a5530'; rr(r.x - 6, r.y - 6, r.w + 12, r.h + 12, 22); ctx.fill();
+    if (e < 0.999) ctx.drawImage(hub.cv, r.x, r.y, r.w, r.h);
+    else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(hub.cv, Math.round(r.x * DPR), Math.round((r.y + bob) * DPR)); }
     ctx.restore();
     if (t < 0.4) return;
     // formigas carregando cubos em volta da plaquinha
