@@ -93,3 +93,13 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 ## Estilos variados
 - `artStyle()` em art.js sorteia por fase: contorno escuro, colorido (tom bem escuro da própria cor), branco ou sem contorno; fundo recortado, adesivo (placa que acompanha o formato) ou placa arredondada/selo com padrão (xadrez, listras, bolinhas, diagonal, liso); textura de brilhos; até 15 cores.
 - O buquê tem 2 a 4 flores diferentes, com vaso, jarra ou laço.
+
+## Telas, animações e áudio
+- **Hub (tela inicial):** vidas, moedas, ajustes; prévia do desenho da fase com formigas carregando cubos em volta; etiqueta de dificuldade e número de blocos; botão grande "Fase N". Botões laterais Prêmio, Eventos e Anúncios mostram "Em breve".
+- **Barra de baixo:** Loja (cartões "Em breve", monetização fica para depois), Início e Coleção (desenhos das fases vencidas).
+- **Animações:** transição entre telas; fileiras de cubos caindo no pano ao começar; colunas da fila entrando de lado; na vitória o desenho completo reaparece com brilho, chuva de confete, cartão com estrelas e moedas voando até o contador; ao voltar ao hub, nova prévia aparece e o botão pula.
+- **Áudio (audio.js):** tudo sintetizado, sem arquivos. Música de fundo em loop e efeitos (toque, caixa, bloco com tom subindo em sequência, entrega, caixa concluída, erro, moedas, vitória, derrota, transição). Efeitos e música ligam/desligam separados (Ajustes no hub ou Pausa no jogo).
+
+## Publicação
+- Site: https://mateusmarquestrafego.github.io/formigueiro/ (GitHub Pages direto da main).
+- Atualizar = commit + push na main; mudar o `?v=` dos arquivos em index.html para o celular não usar cache velho.
