@@ -103,3 +103,9 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 ## Publicação
 - Site: https://mateusmarquestrafego.github.io/formigueiro/ (GitHub Pages direto da main).
 - Atualizar = commit + push na main; mudar o `?v=` dos arquivos em index.html para o celular não usar cache velho.
+
+## Vagas vazias
+- Cada fase tem 3 a 5 vagas (fáceis 5, difíceis 3 ou 4).
+- Grupo ligado de N caixas pede N + 2 vagas (grupo de 3 → 5 vagas). Grupos são de 2 ou 3 caixas; raramente, numa fase muito difícil, de 4 (6 vagas).
+- Se o robô não vence a fase nem com a fila mais arrumada, ela ganha uma vaga a mais (até 7): são as fases que "requerem mais".
+- As fases prontas (fases.js) guardam quantas vagas cada fase usa.

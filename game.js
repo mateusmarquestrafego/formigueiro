@@ -116,11 +116,11 @@
     // entrada das formigas: meio da borda de baixo (cada uma escolhe o lado mais curto)
     const entryIdx = ringCells.findIndex(c => c.y === GH - 1 && c.x === holeX);
 
-    const mk = (columns, g) => ({
+    const mk = (columns, g, ns) => ({
       n, cfg, W, H, GW, GH, grid: g,
       colors: keys.map(k => COLORS[k]),
-      columns, slots: new Array(cfg.slots || BASE_SLOTS).fill(null),
-      maxSlots: Math.min(MAX_SLOTS, (cfg.slots || BASE_SLOTS) + 2),
+      columns, slots: new Array(ns).fill(null),
+      maxSlots: Math.min(MAX_SLOTS, ns + 2),
       ring: ringCells, holeIdx, entryIdx,
       ants: [], parts: [], flies: [], reserved: new Set(),
       state: 'play', paused: false, mode: null,
@@ -131,17 +131,27 @@
     // consegue vencer. Se não conseguir, gera de novo mais arrumada (menos bagunça e menos
     // ligações). Assim nenhuma fase sai impossível, mesmo as muito difíceis.
     // fase pronta (fases.js): abre na hora, sem gerar nem conferir de novo
-    let columns = typeof preLevel === 'function' ? preLevel(n, rows, cfg.slots || BASE_SLOTS) : null;
-    let verified = !!columns;
+    let ns = cfg.slots || BASE_SLOTS, use = ns, columns = null, verified = false;
+    const pre = typeof preLevel === 'function' ? preLevel(n, rows, ns) : null;
+    if (pre) { columns = pre.columns; use = pre.slots; verified = true; }
     const prev = S;
-    for (let t = 0; t < 4 && !verified; t++) {
-      const c2 = t === 0 ? cfg : { ...cfg, disorder: cfg.disorder * Math.pow(0.55, t), links: t >= 2 ? 0 : cfg.links * 0.5 };
-      columns = buildColumns(grid, W, H, cfg.rng, c2, cfg.slots || BASE_SLOTS).columns;
-      verified = t === 3 || dryRunWins(mk(columns.map(c => c.map(b => ({ ...b }))), grid.slice()));
-      if (DEBUG_GEN) console.log('fase', n, 'tentativa', t, verified ? 'ok' : 'refaz');
+    // Vagas vazias: 3 a 5 por fase. Se o robô não vence nem com a fila mais arrumada,
+    // a fase "precisa de mais" e ganha uma vaga (até 7).
+    while (!verified) {
+      for (let t = 0; t < 3 && !verified; t++) {
+        const links = t >= 2 ? 0 : t === 1 ? cfg.links * 0.5 : cfg.links;
+        // grupos ligados precisam de folga: grupo de N caixas pede N + 2 vagas vazias
+        const room = links > 0 ? Math.min(7, Math.max(ns, (cfg.groupMax || 2) + 2)) : ns;
+        const c2 = { ...cfg, slots: room, disorder: cfg.disorder * Math.pow(0.55, t), links };
+        columns = buildColumns(grid, W, H, cfg.rng, c2, room).columns;
+        use = Math.min(7, Math.max(ns, biggestGroup(columns) + 2));
+        verified = dryRunWins(mk(columns.map(c => c.map(b => ({ ...b }))), grid.slice(), use));
+        if (DEBUG_GEN) console.log('fase', n, 'vagas', ns, 'tentativa', t, verified ? 'ok' : 'refaz');
+      }
+      if (!verified) { if (ns >= 7) break; ns++; }
     }
     S = prev;
-    S = mk(columns, grid);
+    S = mk(columns, grid, use);
     S.grid0 = grid.slice();          // desenho completo (reaparece na vitória)
     S.intro = 0;                     // animação de entrada (fileiras de cubos caindo no pano)
     hideModal(); setMode(null); layout(); refreshHud();
@@ -149,6 +159,13 @@
     sfx('levelStart');
     if (n === 1 && !save.tutorialDone) toast('Toque numa caixa: as formigas buscam o cubo da mesma cor mais perto e levam até o buraco!', 4500);
     else if (cfg.name) toast(cfg.name, 1500);
+  }
+
+  // maior grupo de caixas ligadas da fila (0 se não há ligadas)
+  function biggestGroup(columns) {
+    const n = new Map();
+    for (const c of columns) for (const b of c) if (b.group != null) n.set(b.group, (n.get(b.group) || 0) + 1);
+    return n.size ? Math.max(...n.values()) : 0;
   }
 
   // Partida de teste invisível: um jogador cuidadoso espera as formigas que estão indo
@@ -1646,7 +1663,7 @@
       if (keep) delete PRE_LEVELS[n];
       startLevel(n);
       if (keep) PRE_LEVELS[n] = keep;
-      return encodeLevel(S.cfg.rows, S.cfg.slots || BASE_SLOTS, S.columns);
+      return encodeLevel(S.cfg.rows, S.cfg.slots || BASE_SLOTS, S.columns, S.slots.length);
     },
     get S() { return S; }, L, startLevel, queueRect, slotRect, continueAfterLose, update, save: () => save };
 })();

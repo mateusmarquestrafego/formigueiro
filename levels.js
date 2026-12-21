@@ -214,10 +214,13 @@ function levelConfig(L) {
   return {
     L, rows, rng, D, name, theme,
     columns: D < 0.12 ? 2 : D < 0.3 ? 3 : D < 0.75 ? 4 : 5,
-    // vagas variam por fase (5, 6 ou 7): menos vagas = mais apertado
-    slots: Math.max(5, Math.min(7, 7 - Math.round(D * 2 + (rng() - 0.5) * 1.2))),
-    // tamanho máximo dos grupos de caixas ligadas (2 a 5)
-    groupMax: Math.max(2, Math.min(5, 2 + Math.round(D * 3.2))),
+    // vagas vazias: 3 a 5 por fase (menos vagas = mais apertado). Fase que não dá para
+    // vencer assim ganha vaga extra na hora de gerar (ver startLevel em game.js).
+    slots: L <= 3 ? 5 : Math.max(3, Math.min(5, 5 - Math.round(D * 2.2 + (rng() - 0.5) * 1.2))),
+    // tamanho máximo dos grupos de caixas ligadas
+    // grupos de 2 ou 3 caixas (pedem 4 ou 5 vagas); de vez em quando, numa fase muito
+    // difícil, um grupo de 4 (pede 6 vagas: é a fase que "requer mais")
+    groupMax: L % 9 === 0 && D > 0.7 ? 4 : Math.min(3, 2 + Math.round(D * 1.2)),
     boxMin: Math.max(2, Math.round(avg * 0.35)),
     boxMax: Math.max(5, Math.round(avg * 1.7)),
     hidden: D < 0.3 ? 0 : Math.min(0.4, (D - 0.3) * 0.6),
@@ -447,7 +450,7 @@ function makeCandidate(seq, rng, cfg, d, linkRate) {
   const C = cfg.columns;
   const columns = Array.from({ length: C }, () => []);
   order.forEach((b, i) => columns[i % C].push(b));
-  const maxG = Math.min(cfg.groupMax || 2, (cfg.slots || 5) - 1);
+  const maxG = Math.min(cfg.groupMax || 2, (cfg.slots || 5) - 2);   // grupo de N pede N + 2 vagas
   let want = Math.round(order.length * linkRate), gid = 0;
   // grupo = corrente de caixas VIZINHAS: a próxima fica na coluna ao lado (sempre para o
   // mesmo lado), na mesma fileira ou uma abaixo, OU logo embaixo na mesma coluna.
@@ -533,17 +536,18 @@ function levelHash(rows, slots) {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h.toString(36);
 }
-function encodeLevel(rows, slots, columns) {
+function encodeLevel(rows, slots, columns, used) {
   const cols = columns.map(c => c.map(b => b.color.toString(36) + b.count + (b.hidden ? 'h' : '') + (b.group != null ? 'g' + b.group : '')).join('.'));
-  return levelHash(rows, slots) + ';' + cols.join(',');
+  return levelHash(rows, slots) + ';' + cols.join(',') + ';' + (used || slots);
 }
 function preLevel(L, rows, slots) {
   if (typeof PRE_LEVELS === 'undefined' || !PRE_LEVELS[L]) return null;
-  const [hash, data] = PRE_LEVELS[L].split(';');
-  if (hash !== levelHash(rows, slots)) return null;
+  const [hash, data, used] = PRE_LEVELS[L].split(';');
+  if (hash !== levelHash(rows, slots) || !used) return null;
   let id = 0;
-  return data.split(',').map(col => col.split('.').map(tok => {
+  const columns = data.split(',').map(col => col.split('.').map(tok => {
     const m = /^([0-9a-z])(\d+)(h?)(?:g(\d+))?$/.exec(tok);
     return { color: parseInt(m[1], 36), count: +m[2], id: id++, group: m[4] != null ? +m[4] : null, hidden: !!m[3] };
   }));
+  return { columns, slots: +used };
 }
