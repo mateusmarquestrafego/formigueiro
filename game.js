@@ -1605,8 +1605,27 @@
       b.addEventListener('click', () => { sfx('tap'); openCollection(cat); });
       list.appendChild(b);
     });
-    $('#colSub').textContent = `${doneAll} de ${totalAll} desenhos`;
+    $('#colSub').textContent = '';   // não mostra quantas fases existem no total
     $('#colecao').scrollTop = 0;
+  }
+  // Divide uma categoria em álbuns de 15 a 35 desenhos (tamanhos variados, sempre os
+  // mesmos para a mesma categoria). Categoria pequena (até 35) fica num álbum só.
+  function collectionAlbums(catId, lv) {
+    if (lv.length <= 35) return [lv];
+    const rng = mulberry32([...catId].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7) >>> 0);
+    const out = [];
+    let i = 0;
+    while (i < lv.length) {
+      const size = 15 + Math.floor(rng() * 21);              // 15 a 35
+      out.push(lv.slice(i, i + size)); i += size;
+    }
+    // último álbum pequeno demais: junta no anterior (se couber) ou equilibra os dois
+    const last = out[out.length - 1];
+    if (out.length > 1 && last.length < 15) {
+      const prev = out[out.length - 2], all = prev.concat(last);
+      out.splice(out.length - 2, 2, ...(all.length <= 35 ? [all] : [all.slice(0, Math.ceil(all.length / 2)), all.slice(Math.ceil(all.length / 2))]));
+    }
+    return out;
   }
   let colRenderId = 0;
   function openCollection(cat) {
@@ -1618,19 +1637,29 @@
     const grid = $('#colGrid'); grid.innerHTML = '';
     $('#colecao').scrollTop = 0;
     const id = ++colRenderId, pending = [];
-    lv.forEach((L, k) => {
-      const card = document.createElement('div');
-      card.style.animationDelay = Math.min(k, 20) * 20 + 'ms';
-      if (L < save.level) {
-        card.className = 'col-card';
-        card.textContent = 'Fase ' + L;
-        pending.push([card, L]);
-      } else {
-        card.className = 'col-card locked';
-        card.innerHTML = '<div class="lock">🔒</div>';
-        card.appendChild(document.createTextNode('Fase ' + L));
+    const albums = collectionAlbums(cat.id, lv);
+    albums.forEach((al, ai) => {
+      const got = al.filter(L => L < save.level).length;
+      if (albums.length > 1) {
+        const h = document.createElement('div');
+        h.className = 'album-head' + (got === al.length ? ' done' : '');
+        h.innerHTML = `<b>Álbum ${ai + 1}</b><span class="cat-bar"><i style="width:${(got / al.length * 100).toFixed(1)}%"></i></span><span class="cat-num">${got} de ${al.length}</span>`;
+        grid.appendChild(h);
       }
-      grid.appendChild(card);
+      al.forEach((L, k) => {
+        const card = document.createElement('div');
+        card.style.animationDelay = Math.min(k, 20) * 20 + 'ms';
+        if (L < save.level) {
+          card.className = 'col-card';
+          card.textContent = 'Fase ' + L;
+          pending.push([card, L]);
+        } else {
+          card.className = 'col-card locked';
+          card.innerHTML = '<div class="lock">🔒</div>';
+          card.appendChild(document.createTextNode('Fase ' + L));
+        }
+        grid.appendChild(card);
+      });
     });
     // miniaturas desenhadas aos poucos (não trava a tela em categorias grandes)
     const step = () => {

@@ -116,6 +116,6 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 
 ## Coleção por categoria
 - Cada fase entra numa categoria pelo tema do desenho (`COLLECTIONS`, `THEME_TO_COLLECTION` e `NAME_TO_COLLECTION` em levels.js).
-- A tela Coleção (só pela aba de baixo) lista as 17 categorias com "X de N concluídos"; ao tocar, abre todos os desenhos da categoria: concluídos com miniatura, os outros bloqueados (🔒 Fase N).
+- A tela Coleção (só pela aba de baixo) lista as 17 categorias com "X de N concluídos" (sem mostrar o total de fases do jogo); ao tocar, abre os desenhos da categoria divididos em álbuns de 15 a 35 (`collectionAlbums` em game.js): concluídos com miniatura, os outros bloqueados (🔒 Fase N).
 - O catálogo cobre as fases 1 a 1000 (ou mais, se o jogador já passou disso).
 - Prêmio por completar categoria: ainda não (a definir).

@@ -148,3 +148,8 @@ button.side:active .ic { transform: scale(.9); }
 .col-head .round { flex: none; width: 44px; height: 44px; border-radius: 14px; background: #fff8e6; box-shadow: 0 3px 0 #d9c49a; font-size: 28px; font-weight: 900; color: #5b3a1f; line-height: 1; }
 .col-card.locked { background: #e9dcc0; color: #a08a66; box-shadow: 0 3px 0 #cdb98f; }
 .col-card.locked .lock { height: 86px; display: flex; align-items: center; justify-content: center; font-size: 30px; opacity: .55; margin-bottom: 4px; }
+.album-head { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; background: #fff8e6; border-radius: 14px; padding: 8px 12px; margin-top: 8px; box-shadow: 0 3px 0 #d9c49a; color: #5b3a1f; }
+.album-head:first-child { margin-top: 0; }
+.album-head b { font-size: 15px; font-weight: 900; }
+.album-head .cat-num { font-size: 12px; font-weight: 800; color: #8a7350; }
+.album-head.done { background: #ffe28a; }
