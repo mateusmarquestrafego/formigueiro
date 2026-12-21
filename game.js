@@ -814,7 +814,8 @@
 
   // ================= LAYOUT =================
   function layout() {
-    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    // resolução real da tela (iPhone usa 3x); se desenhar menos, o navegador estica e borra
+    DPR = Math.min(window.devicePixelRatio || 1, 3);
     CW = window.innerWidth; CH = window.innerHeight;
     cvs.width = Math.round(CW * DPR); cvs.height = Math.round(CH * DPR);
     cvs.style.width = CW + 'px'; cvs.style.height = CH + 'px';
@@ -840,6 +841,8 @@
     const cs = Math.max(5, Math.min(14, Math.floor(Math.min((boardW - 6) / S.GW, (boardH - holeSpace - 10) / S.GH))));
     L.cs = cs; L.bw = cs * S.GW; L.bh = cs * S.GH;
     L.bx = boardX + (boardW - L.bw) / 2; L.by = boardY + holeSpace + 10 + (boardH - holeSpace - 10 - L.bh) / 2;
+    // tabuleiro alinhado ao pixel da tela (posição quebrada deixa os cubos borrados)
+    L.bx = Math.round(L.bx * DPR) / DPR; L.by = Math.round(L.by * DPR) / DPR;
     L.ox = ox; L.vw = vw; L.wide = wide;
     L.ss = Math.floor(Math.min((vw - 16) / Math.min(S.maxSlots, S.slots.length + 1) - 7, slotsH - 6, 76));
     L.slotY = uiTop + (slotsH - L.ss) / 2;
@@ -1139,9 +1142,10 @@
     const R = cs * 0.6;
     c.beginPath(); c.moveTo(R, 0); c.arcTo(bw, 0, bw, bh, R); c.arcTo(bw, bh, 0, bh, R); c.arcTo(0, bh, 0, 0, R); c.arcTo(0, 0, bw, 0, R); c.closePath();
     c.save(); c.clip();
-    c.fillStyle = '#f3f1e2'; c.fillRect(0, 0, bw, bh);
-    const sq = cs * 2;
-    c.fillStyle = 'rgba(132,170,120,.22)';
+    // toalha xadrez suave (quadrados grandes, cor clarinha)
+    c.fillStyle = '#f5f2e6'; c.fillRect(0, 0, bw, bh);
+    const sq = Math.max(16, cs * 3);
+    c.fillStyle = 'rgba(140,175,125,.12)';
     for (let x = 0; x < bw; x += sq * 2) c.fillRect(x, 0, sq, bh);
     for (let y = 0; y < bh; y += sq * 2) c.fillRect(0, y, bw, sq);
     c.restore();
