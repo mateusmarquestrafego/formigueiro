@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '70';
+      var V = '71';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,7 +20,7 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=70">
+  <link rel="stylesheet" href="style.css?v=71">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -102,10 +102,10 @@
   <div id="banner" hidden><span id="bannerText"></span><button id="bannerClose">✕</button></div>
 
   <nav id="boosters" hidden>
-    <button data-b="slot" aria-label="Vaga extra"><svg viewBox="8 12 84 76"><rect x="18" y="26" width="52" height="46" rx="10" fill="#b07a4a"/><rect x="24" y="31" width="40" height="34" rx="7" fill="#8a5530" stroke="#f1dfb6" stroke-width="2" stroke-dasharray="5 4"/><circle cx="70" cy="28" r="15" fill="#46a758"/><rect x="63" y="25.5" width="14" height="5" rx="2" fill="#fff"/><rect x="67.5" y="21" width="5" height="14" rx="2" fill="#fff"/></svg><span class="bd"></span></button>
-    <button data-b="shuffle" aria-label="Embaralhar"><svg viewBox="8 12 84 76"><path d="M16 34 C40 34 52 64 74 64" fill="none" stroke="#8e4ec6" stroke-width="9" stroke-linecap="round"/><path d="M16 64 C40 64 52 34 74 34" fill="none" stroke="#b07ce0" stroke-width="9" stroke-linecap="round"/><path d="M72 22 L88 34 L72 46 Z" fill="#b07ce0"/><path d="M72 52 L88 64 L72 76 Z" fill="#8e4ec6"/></svg><span class="bd"></span></button>
-    <button data-b="grab" aria-label="Gancho"><svg viewBox="8 6 84 84"><rect x="45" y="8" width="6" height="26" rx="3" fill="#8a5530"/><circle cx="48" cy="36" r="6" fill="none" stroke="#7d8794" stroke-width="5"/><path d="M48 42 L48 62 A14 14 0 1 1 22 56" fill="none" stroke="#7d8794" stroke-width="9" stroke-linecap="round"/><path d="M48 42 L48 62 A14 14 0 1 1 22 56" fill="none" stroke="#b8c2cc" stroke-width="3" stroke-linecap="round"/><path d="M16 50 L22 60 L28 50 Z" fill="#7d8794"/></svg><span class="bd"></span></button>
-    <button data-b="vacuum" aria-label="Aspirar"><svg viewBox="10 8 92 96"><path d="M22 22 L22 52 A22 22 0 0 0 66 52 L66 22 L52 22 L52 52 A8 8 0 0 1 36 52 L36 22 Z" fill="#e5484d"/><rect x="22" y="18" width="14" height="12" rx="2" fill="#cfd6de"/><rect x="52" y="18" width="14" height="12" rx="2" fill="#cfd6de"/><rect x="76" y="56" width="12" height="12" rx="3" fill="#3e8ef7"/><rect x="82" y="80" width="12" height="12" rx="3" fill="#3e8ef7"/><rect x="58" y="86" width="12" height="12" rx="3" fill="#3e8ef7"/><path d="M72 50 Q78 46 84 50 M66 80 Q70 74 76 76" fill="none" stroke="#8e4ec6" stroke-width="3" stroke-linecap="round"/></svg><span class="bd"></span></button>
+    <button data-b="slot" aria-label="Vaga extra"><svg viewBox="8 12 84 76"><rect x="18" y="26" width="52" height="46" rx="10" fill="#b07a4a"/><rect x="24" y="31" width="40" height="34" rx="7" fill="#8a5530" stroke="#f1dfb6" stroke-width="2" stroke-dasharray="5 4"/><circle cx="70" cy="28" r="15" fill="#46a758"/><rect x="63" y="25.5" width="14" height="5" rx="2" fill="#fff"/><rect x="67.5" y="21" width="5" height="14" rx="2" fill="#fff"/></svg><span class="bd"></span><span class="vd">📺 +1</span></button>
+    <button data-b="shuffle" aria-label="Embaralhar"><svg viewBox="8 12 84 76"><path d="M16 34 C40 34 52 64 74 64" fill="none" stroke="#8e4ec6" stroke-width="9" stroke-linecap="round"/><path d="M16 64 C40 64 52 34 74 34" fill="none" stroke="#b07ce0" stroke-width="9" stroke-linecap="round"/><path d="M72 22 L88 34 L72 46 Z" fill="#b07ce0"/><path d="M72 52 L88 64 L72 76 Z" fill="#8e4ec6"/></svg><span class="bd"></span><span class="vd">📺 +1</span></button>
+    <button data-b="grab" aria-label="Gancho"><svg viewBox="8 6 84 84"><rect x="45" y="8" width="6" height="26" rx="3" fill="#8a5530"/><circle cx="48" cy="36" r="6" fill="none" stroke="#7d8794" stroke-width="5"/><path d="M48 42 L48 62 A14 14 0 1 1 22 56" fill="none" stroke="#7d8794" stroke-width="9" stroke-linecap="round"/><path d="M48 42 L48 62 A14 14 0 1 1 22 56" fill="none" stroke="#b8c2cc" stroke-width="3" stroke-linecap="round"/><path d="M16 50 L22 60 L28 50 Z" fill="#7d8794"/></svg><span class="bd"></span><span class="vd">📺 +1</span></button>
+    <button data-b="vacuum" aria-label="Ímã"><svg viewBox="10 8 92 96"><path d="M22 22 L22 52 A22 22 0 0 0 66 52 L66 22 L52 22 L52 52 A8 8 0 0 1 36 52 L36 22 Z" fill="#e5484d"/><rect x="22" y="18" width="14" height="12" rx="2" fill="#cfd6de"/><rect x="52" y="18" width="14" height="12" rx="2" fill="#cfd6de"/><rect x="76" y="56" width="12" height="12" rx="3" fill="#3e8ef7"/><rect x="82" y="80" width="12" height="12" rx="3" fill="#3e8ef7"/><rect x="58" y="86" width="12" height="12" rx="3" fill="#3e8ef7"/><path d="M72 50 Q78 46 84 50 M66 80 Q70 74 76 76" fill="none" stroke="#8e4ec6" stroke-width="3" stroke-linecap="round"/></svg><span class="bd"></span><span class="vd">📺 +1</span></button>
   </nav>
   <!-- gancho: mostra as caixas mais fundas de cada coluna para escolher uma -->
   <div id="hook" hidden>
@@ -121,12 +121,12 @@
     <div class="card"><h2></h2><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=70"></script>
-  <script src="art.js?v=70"></script>
-  <script src="artgen.js?v=70"></script>
-  <script src="levels.js?v=70"></script>
-  <script src="fases.js?v=70"></script>
-  <script src="ads.js?v=70"></script>
-  <script src="game.js?v=70"></script>
+  <script src="audio.js?v=71"></script>
+  <script src="art.js?v=71"></script>
+  <script src="artgen.js?v=71"></script>
+  <script src="levels.js?v=71"></script>
+  <script src="fases.js?v=71"></script>
+  <script src="ads.js?v=71"></script>
+  <script src="game.js?v=71"></script>
 </body>
 </html>

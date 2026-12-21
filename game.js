@@ -16,8 +16,8 @@
   const AUTO_MULT = 4;         // fila vazia: acelera sozinho até o fim
   const TURBO_MS = 5 * 60 * 1000;
   const turboLeft = () => Math.max(0, (save.fastUntil || 0) - Date.now());
-  const PRICES = { grab: 60, vacuum: 90, slot: 70, shuffle: 50 };
-  const BOOSTER_NAMES = { grab: 'Gancho', vacuum: 'Aspirar', slot: 'Vaga extra', shuffle: 'Embaralhar' };
+  const PRICES = { shuffle: 90, slot: 300, grab: 480, vacuum: 700 };
+  const BOOSTER_NAMES = { grab: 'Gancho', vacuum: 'Ímã', slot: 'Vaga extra', shuffle: 'Embaralhar' };
   const SAVE_KEY = 'formigueiro_save_v1';
   const DEFAULT_SAVE = {
     level: 1, coins: 100, boosters: { grab: 1, vacuum: 1, slot: 1, shuffle: 1 },
@@ -822,7 +822,7 @@
           hideModal();
           if (await ad('booster_' + kind)) { save.boosters[kind]++; persist(); toast(`+1 ${name}`, 1200); }
         } },
-        { label: `Comprar por ${price} moedas`, disabled: save.coins < price, onClick: () => {
+        { label: `Comprar por ${price} 🪙`, disabled: save.coins < price, onClick: () => {
           save.coins -= price; save.boosters[kind]++; persist(); hideModal();
         } },
         { label: 'Agora não', cls: 'ghost', onClick: hideModal },
@@ -894,6 +894,13 @@
   });
 
   document.querySelectorAll('#boosters button').forEach(el => el.addEventListener('click', () => { unlockAudio(); useBooster(el.dataset.b); }));
+  // etiqueta 📺 +1 embaixo de cada poder: assiste um vídeo e ganha mais um (mesmo tendo)
+  document.querySelectorAll('#boosters .vd').forEach(el => el.addEventListener('click', async e => {
+    e.stopPropagation(); unlockAudio();
+    const kind = el.parentElement.dataset.b;
+    if (!S || S.state !== 'play') return;
+    if (await ad('booster_' + kind)) { save.boosters[kind]++; persist(); refreshHud(); toast('+1 ' + BOOSTER_NAMES[kind], 1200); }
+  }));
   $('#bannerClose').addEventListener('click', () => setMode(null));
   // pausa: continuar, som, música, recomeçar ou voltar ao início
   function openPause() {

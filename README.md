@@ -126,3 +126,4 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 - **Gancho**: abre a lista das caixas de cada coluna (até 6 para baixo, `HOOK_DEPTH`) e o jogador escolhe uma; caixa ligada puxa o grupo inteiro.
 - **Aspirar**: toca no poder e depois num cubo do desenho; some com todos os cubos dessa cor e as caixas dela.
 - Animações (`S.fx`, `updateFx`, `drawFx` em game.js): vaga nova cresce com quique e brilho verde; embaralhar faz as caixas girarem até o lugar novo (`box.shuf`); gancho desce, prende a caixa e leva até a vaga (`slot.hooked`); ímã aparece sobre o desenho e puxa os cubos em ondas.
+- Preços (`PRICES`): Embaralhar 90, Vaga extra 300, Gancho 480, Ímã 700 moedas. Cada botão tem a etiqueta "📺 +1" embaixo (vídeo dá +1 a qualquer hora); com 0, tocar abre a janela de vídeo ou compra.
