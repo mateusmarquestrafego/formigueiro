@@ -828,6 +828,16 @@
     });
   });
   window.addEventListener('resize', layout);
+  // medidor de resolução (só com ?medir no endereço): mostra se a tela está na resolução real
+  if (/medir/.test(location.search)) {
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99;background:#000c;color:#fff;font:12px monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre';
+    document.body.appendChild(m);
+    setInterval(() => {
+      const vv = window.visualViewport, br = cvs.getBoundingClientRect();
+      m.textContent = `dpr ${window.devicePixelRatio} usado ${DPR}\ncanvas ${cvs.width}x${cvs.height}\ncss ${Math.round(br.width)}x${Math.round(br.height)} janela ${innerWidth}x${innerHeight}\nzoom ${vv ? vv.scale.toFixed(2) : '-'} tela ${screen.width}x${screen.height}`;
+    }, 500);
+  }
 
   // ================= LAYOUT =================
   function layout() {
