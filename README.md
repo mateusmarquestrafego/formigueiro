@@ -125,3 +125,4 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 - **Embaralhar**: mistura todas as caixas da fila ao acaso (`doShuffle`); cada coluna mantém o tamanho e duas caixas do mesmo grupo ligado nunca ficam na mesma coluna.
 - **Gancho**: abre a lista das caixas de cada coluna (até 6 para baixo, `HOOK_DEPTH`) e o jogador escolhe uma; caixa ligada puxa o grupo inteiro.
 - **Aspirar**: toca no poder e depois num cubo do desenho; some com todos os cubos dessa cor e as caixas dela.
+- Animações (`S.fx`, `updateFx`, `drawFx` em game.js): vaga nova cresce com quique e brilho verde; embaralhar faz as caixas girarem até o lugar novo (`box.shuf`); gancho desce, prende a caixa e leva até a vaga (`slot.hooked`); ímã aparece sobre o desenho e puxa os cubos em ondas.

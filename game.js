@@ -122,7 +122,7 @@
       columns, slots: new Array(ns).fill(null),
       maxSlots: Math.min(MAX_SLOTS, ns + 2),
       ring: ringCells, holeIdx, entryIdx,
-      ants: [], parts: [], flies: [], reserved: new Set(),
+      ants: [], parts: [], flies: [], fx: [], reserved: new Set(),
       state: 'play', paused: false, mode: null,
       dirty: true, visCount: new Map(),
       total: remaining, remaining, stuck: 0, t: 0, shake: 0,
@@ -259,11 +259,21 @@
     old.forEach(({ s, x }, i) => { S.slots[i] = s; s.slide = x - slotRect(i).x; });
   }
 
-  function doVacuum(c) {
+  function doVacuum(c, at) {
+    // ímã sobre o desenho (onde tocou); os cubos voam até ele em ondas, dos mais perto
+    // para os mais longe, encolhendo até sumir
+    const mag = at || { x: L.bx + L.bw / 2, y: L.by + L.bh / 2 };
+    const cubes = [];
+    let far = 1;
     for (let i = 0; i < S.grid.length; i++) {
       if (S.grid[i] !== c) continue;
       S.grid[i] = -1; S.remaining--;
-      burst(pictureCenter(i), S.colors[c], 2);
+      const p = pictureCenter(i), d = Math.hypot(p.x - mag.x, p.y - mag.y);
+      far = Math.max(far, d); cubes.push({ x: p.x, y: p.y, d });
+    }
+    if (!S.dry) {
+      cubes.forEach(q => { q.delay = (q.d / far) * 0.45; });
+      S.fx.push({ type: 'magnet', t: 0, dur: 1.05, x: mag.x, y: mag.y, col: S.colors[c], cubes });
     }
     const gone = new Set();
     S.columns.forEach(col => col.forEach(b => { if (b.color === c) gone.add(b.id); }));
@@ -513,7 +523,7 @@
     if (S.intro != null) S.intro += dt;
     if (S.state === 'won') S.winT = (S.winT || 0) + dt;
     S.shake = Math.max(0, S.shake - dt);
-    updateParts(dt);
+    updateParts(dt); updateFx(dt);
     // coluna da fila que esvaziou some e as outras deslizam para se juntar
     if (S.columns.some(c => !c.length)) { S.columns = S.columns.filter(c => c.length); layout(); }
     S.columns.forEach((col, c) => {
@@ -708,7 +718,7 @@
     if (kind === 'slot') {
       if (S.slots.length >= S.maxSlots) { toast('Máximo de vagas atingido', 1200); return; }
       S.slots.push(null); save.boosters.slot--; persist(); layout(); toast('+1 vaga!', 1000);
-      return;
+      slotPopFx(); return;
     }
     if (kind === 'shuffle') { doShuffle(); return; }
     if (kind === 'grab') { setMode(null); openHook(); return; }
@@ -735,9 +745,31 @@
       if (ok) cols = out;
     }
     if (!cols) { toast('Não deu para embaralhar agora', 1200); return; }
+    // guarda onde cada caixa estava (as fundas, fora da tela, saem do corte de baixo)
+    const from = new Map();
+    S.columns.forEach((col, c) => col.forEach((b, k) => { const r = queueRect(c, k); from.set(b, { x: r.x, y: Math.min(r.y, L.qClip) }); }));
     S.columns = cols.map((n, i) => { n.ax = S.columns[i].ax; return n; });
+    let seq = 0;
+    S.columns.forEach(col => col.forEach((b, k) => {
+      if (k > L.visible + 1) return;
+      b.shuf = { ...from.get(b), t: -(seq++) * 0.03, spin: Math.random() < 0.5 ? -1 : 1 };
+    }));
+    S.shufT = 0.9;
     save.boosters.shuffle--; persist();
     S.shake = 0.25; sfx('place'); toast('Fila embaralhada!', 900);
+  }
+
+  function slotPopFx() { if (S) S.fx.push({ type: 'slot', i: S.slots.length - 1, t: 0, dur: 0.6 }); }
+  function updateFx(dt) {
+    for (let i = S.fx.length - 1; i >= 0; i--) {
+      const f = S.fx[i]; f.t += dt;
+      if (f.t >= f.dur) { if (f.type === 'hook') f.items.forEach(it => { it.s.hooked = false; it.s.pop = 1; }); S.fx.splice(i, 1); }
+    }
+    if (S.shufT > 0) {
+      S.shufT -= dt;
+      for (const col of S.columns) for (const b of col) if (b.shuf) { b.shuf.t += dt; if (b.shuf.t >= 0.42) b.shuf = null; }
+      if (S.shufT <= 0) for (const col of S.columns) for (const b of col) b.shuf = null;
+    }
   }
 
   // gancho: abre a lista das caixas de cada coluna (até 6 para baixo) e o jogador
@@ -756,7 +788,15 @@
         b.addEventListener('click', () => {
           if (!S || S.state !== 'play') { closeHook(); return; }
           const kk = S.columns[c].indexOf(box); if (kk < 0) { closeHook(); return; }
-          if (placeBox(c, kk)) { save.boosters.grab--; persist(); closeHook(); }
+          // onde cada caixa do grupo estava (as fundas saem do corte de baixo da fila)
+          const from = new Map();
+          S.columns.forEach((cl, ci) => cl.forEach((b, k) => { if (b === box || (box.group != null && b.group === box.group)) { const r = queueRect(ci, k); from.set(b, { x: r.x, y: Math.min(r.y, L.qClip - r.h * 0.5) }); } }));
+          if (placeBox(c, kk)) {
+            save.boosters.grab--; persist(); closeHook();
+            const items = [];
+            S.slots.forEach((sl, i) => { if (sl && from.has(sl.box)) { sl.hooked = true; sl.cd += 0.9; items.push({ s: sl, i, from: from.get(sl.box) }); } });
+            S.fx.push({ type: 'hook', t: 0, dur: 0.9, items });
+          }
         });
         d.appendChild(b);
       });
@@ -795,7 +835,7 @@
       { label: '📺 Assistir e liberar vaga', cls: 'ad', onClick: async () => {
         hideModal();
         const st = S;
-        if (await ad('vaga_bloqueada') && S === st && S && S.slots.length < S.maxSlots) { S.slots.push(null); layout(); toast('+1 vaga!', 1000); }
+        if (await ad('vaga_bloqueada') && S === st && S && S.slots.length < S.maxSlots) { S.slots.push(null); layout(); toast('+1 vaga!', 1000); slotPopFx(); }
       } },
     ];
     if (save.boosters.slot > 0) btns.push({ label: `Usar booster (tenho ${save.boosters.slot})`, onClick: () => { hideModal(); useBooster('slot'); } });
@@ -830,7 +870,7 @@
     // aspirar: toca num cubo do DESENHO e todos os cubos dessa cor somem
     if (S.mode === 'vacuum') {
       const gx = Math.floor((x - L.bx) / L.cs) - 1, gy = Math.floor((y - L.by) / L.cs) - 1;
-      if (gx >= 0 && gy >= 0 && gx < S.W && gy < S.H && S.grid[gy * S.W + gx] >= 0) doVacuum(S.grid[gy * S.W + gx]);
+      if (gx >= 0 && gy >= 0 && gx < S.W && gy < S.H && S.grid[gy * S.W + gx] >= 0) doVacuum(S.grid[gy * S.W + gx], { x, y });
       else toast('Toque num cubo do desenho', 1000);
       return;
     }
@@ -1365,12 +1405,25 @@
         ctx.fillText('+1', r.x + r.w / 2, r.y + r.h * 0.78);
         continue;
       }
+      const pf = S.fx.find(f => f.type === 'slot' && f.i === i);
+      if (pf) {
+        // vaga nova: cresce do zero com um quique e solta um brilho verde
+        const u = Math.min(1, pf.t / pf.dur), sc = u < 1 ? 1 - Math.cos(u * 7.5) * Math.exp(-u * 6) : 1;
+        ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(sc, sc); ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
+        rr(r.x, r.y, r.w, r.h, r.w * 0.2); ctx.fillStyle = 'rgba(90,45,15,.28)'; ctx.fill();
+        rr(r.x + 2, r.y + 2, r.w - 4, r.h - 3, r.w * 0.18); ctx.fillStyle = 'rgba(70,35,10,.14)'; ctx.fill();
+        ctx.restore();
+        const g = 1 - u;
+        ctx.lineWidth = 4 * g + 1; ctx.strokeStyle = `rgba(92,207,106,${0.9 * g})`;
+        const e = 3 + u * 14; rr(r.x - e, r.y - e, r.w + e * 2, r.h + e * 2, r.w * 0.28); ctx.stroke();
+        continue;
+      }
       rr(r.x, r.y, r.w, r.h, r.w * 0.2); ctx.fillStyle = 'rgba(90,45,15,.28)'; ctx.fill();
       rr(r.x + 2, r.y + 2, r.w - 4, r.h - 3, r.w * 0.18); ctx.fillStyle = 'rgba(70,35,10,.14)'; ctx.fill();
     }
     const slotBox = i => { const r = slotRect(i); r.x += shx + (S.slots[i] && S.slots[i].slide || 0); return r; };
     const drawSlot = i => {
-      const s = S.slots[i]; if (!s) return;
+      const s = S.slots[i]; if (!s || s.hooked) return;
       const waiting = s.home > 0 && (s.wait || 0) > 0.6 && S.ants.every(a => a.box !== s.box);
       const r = slotBox(i);
       drawBox(r, s.box, s.home > 0 ? s.home : '✓', false, waiting ? 0.6 : 1, 1 + s.pop * 0.08);
@@ -1391,6 +1444,17 @@
     ctx.beginPath(); ctx.rect(L.ox - 10, L.qy - 12, L.vw + 20, L.qClip - L.qy + 12); ctx.clip();
     const qBox = (c, k) => {
       const r = queueRect(c, k), box = S.columns[c][k], front = k === 0;
+      const sh = box.shuf;
+      if (sh && sh.t < 0.42) {
+        // embaralhando: sai do lugar antigo girando e encolhendo, e cai no novo
+        const u = Math.max(0, sh.t) / 0.42, e = u * u * (3 - 2 * u);
+        const x = sh.x + (r.x - sh.x) * e, y = sh.y + (r.y - sh.y) * e;
+        const sc = 1 - Math.sin(u * Math.PI) * 0.35;
+        ctx.save(); ctx.translate(x + r.w / 2, y + r.h / 2); ctx.rotate(sh.spin * e * Math.PI * 2); ctx.scale(sc, sc);
+        drawBox({ x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h }, box, box.count, box.hidden && !front, 1, 1, false);
+        ctx.restore();
+        return;
+      }
       drawBox(r, box, box.count, box.hidden && !front, front ? 1 : 0.92, 1, front);
     };
     // de cima para baixo: a fileira de baixo fica por cima
@@ -1428,7 +1492,7 @@
     for (let k = 0; k < maxK; k++) for (let c = 0; c < S.columns.length; c++) if (k < S.columns[c].length) qBox(c, k);
     // fios por cima das caixas, mas só no vão entre as caixas: nunca cobrem um número
     for (const t of tubes) {
-      if (Math.min(t.a.k, t.b.k) > L.visible) continue;
+      if (Math.min(t.a.k, t.b.k) > L.visible || S.shufT > 0) continue;
       const ca = S.colors[S.columns[t.a.c][t.a.k].color], cb = S.colors[S.columns[t.b.c][t.b.k].color];
       if (t.v) drawStick(queueRect(t.a.c, t.a.k), queueRect(t.b.c, t.b.k), ca, cb);
       else drawElbow(queueRect(t.a.c, t.a.k), queueRect(t.b.c, t.b.k), ca, cb);
@@ -1469,6 +1533,8 @@
       drawCube(x - cs / 2, y - cs / 2, cs, f.col);
     }
 
+    drawFx();
+
     // partículas
     for (const p of S.parts) {
       ctx.globalAlpha = Math.max(0, p.life);
@@ -1477,6 +1543,59 @@
     }
     ctx.globalAlpha = 1;
     drawConfetti();
+  }
+
+  // gancho de metal (mesmo desenho do ícone), com a ponta em (x, y)
+  function drawHookShape(x, y, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s / 40, s / 40); ctx.translate(-48, -62);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#7d8794'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(48, 36, 6, 0, Math.PI * 2); ctx.stroke();
+    const hk = () => { ctx.beginPath(); ctx.moveTo(48, 42); ctx.lineTo(48, 62); ctx.arc(34, 62, 14, 0, Math.PI * 0.85); };
+    ctx.lineWidth = 9; hk(); ctx.stroke();
+    ctx.strokeStyle = '#b8c2cc'; ctx.lineWidth = 3; hk(); ctx.stroke();
+    ctx.restore();
+  }
+  function drawMagnet(x, y, s, wob) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(wob); ctx.scale(s / 44, s / 44); ctx.translate(-44, -40);
+    ctx.fillStyle = 'rgba(40,20,5,.25)'; ctx.beginPath(); ctx.ellipse(44, 78, 24, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e5484d';
+    ctx.beginPath(); ctx.moveTo(22, 22); ctx.lineTo(22, 52); ctx.arc(44, 52, 22, Math.PI, 0, true); ctx.lineTo(66, 22); ctx.lineTo(52, 22); ctx.lineTo(52, 52);
+    ctx.arc(44, 52, 8, 0, Math.PI, false); ctx.lineTo(36, 22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#cfd6de'; rr(22, 16, 14, 12, 2); ctx.fill(); rr(52, 16, 14, 12, 2); ctx.fill();
+    ctx.restore();
+  }
+  function drawFx() {
+    for (const f of S.fx) {
+      if (f.type === 'magnet') {
+        const u = f.t / f.dur;
+        // ímã: aparece com um pulo, treme enquanto puxa e some no fim
+        const pop = Math.min(1, f.t / 0.15), out = u > 0.85 ? 1 - (u - 0.85) / 0.15 : 1;
+        const ms = Math.max(30, Math.min(48, L.cs * 4)) * (pop < 1 ? pop * 1.15 : 1) * out;
+        const my = f.y - ms * 0.6;
+        for (const q of f.cubes) {
+          const v = (f.t - q.delay) / 0.38;
+          if (v >= 1) continue;
+          const w = Math.max(0, v), e = w * w;
+          const x = q.x + (f.x - q.x) * e, y = q.y + (my + ms * 0.4 - q.y) * e;
+          const sz = L.cs * (1 - e * 0.75);
+          drawCube(x - sz / 2, y - sz / 2, sz, f.col);
+        }
+        if (ms > 1) drawMagnet(f.x, my, ms, Math.sin(f.t * 40) * 0.08 * out);
+      } else if (f.type === 'hook') {
+        // desce até a caixa, prende, sobe e leva até a vaga
+        const u = f.t / f.dur, top = L.by + L.bh + 16, hs = Math.max(26, L.ss * 0.55);
+        for (const it of f.items) {
+          const to = slotRect(it.i), fr = it.from;
+          let hx, hy, carry = false;
+          if (u < 0.35) { const e = u / 0.35; hx = fr.x + to.w / 2; hy = top + (fr.y - top) * (e * (2 - e)); }
+          else if (u < 0.45) { hx = fr.x + to.w / 2; hy = fr.y; carry = true; }
+          else { const e = Math.min(1, (u - 0.45) / 0.5), k = e * e * (3 - 2 * e); hx = fr.x + to.w / 2 + (to.x + to.w / 2 - fr.x - to.w / 2) * k; hy = fr.y + (to.y - fr.y) * k; carry = true; }
+          ctx.strokeStyle = '#8a5530'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(hx, top - 10); ctx.lineTo(hx, hy - hs * 0.55); ctx.stroke();
+          if (carry) drawBox({ x: hx - to.w / 2, y: hy, w: to.w, h: to.h }, it.s.box, it.s.home, false, 1, 1);
+          drawHookShape(hx, hy + 4, hs);
+        }
+      }
+    }
   }
 
   function burst(pos, col, n) {
@@ -1845,5 +1964,5 @@
       if (keep) PRE_LEVELS[n] = keep;
       return encodeLevel(S.cfg.rows, S.cfg.slots || BASE_SLOTS, S.columns, S.slots.length);
     },
-    get S() { return S; }, L, startLevel, queueRect, slotRect, continueAfterLose, update, save: () => save };
+    get S() { return S; }, L, startLevel, queueRect, slotRect, continueAfterLose, update, draw, save: () => save };
 })();

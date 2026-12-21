@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '69';
+      var V = '70';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,7 +20,7 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=69">
+  <link rel="stylesheet" href="style.css?v=70">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -121,12 +121,12 @@
     <div class="card"><h2></h2><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=69"></script>
-  <script src="art.js?v=69"></script>
-  <script src="artgen.js?v=69"></script>
-  <script src="levels.js?v=69"></script>
-  <script src="fases.js?v=69"></script>
-  <script src="ads.js?v=69"></script>
-  <script src="game.js?v=69"></script>
+  <script src="audio.js?v=70"></script>
+  <script src="art.js?v=70"></script>
+  <script src="artgen.js?v=70"></script>
+  <script src="levels.js?v=70"></script>
+  <script src="fases.js?v=70"></script>
+  <script src="ads.js?v=70"></script>
+  <script src="game.js?v=70"></script>
 </body>
 </html>
