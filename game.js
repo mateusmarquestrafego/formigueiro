@@ -927,7 +927,7 @@
   // cubo (ladrilho nítido): base escura embaixo (espessura), face chapada, filete de
   // luz na borda de cima e brilho. Desenha em ctxRef (camada do quadro ou tela).
   function drawCube(x, y, s, col) {
-    const c = ctxRef, p = Math.max(0.5, s * 0.045), r = s * 0.2;
+    const c = ctxRef;
     const path = (X, Y, Wd, Ht, R) => {
       c.beginPath(); R = Math.min(R, Wd / 2, Ht / 2);
       c.moveTo(X + R, Y); c.arcTo(X + Wd, Y, X + Wd, Y + Ht, R); c.arcTo(X + Wd, Y + Ht, X, Y + Ht, R);
@@ -937,13 +937,18 @@
     // que em cubo pequeno viram mancha), espaço entre um e outro, borda de baixo
     // mais escura (espessura) e um filete de luz em cima. Tudo alinhado ao pixel da tela.
     const px = v => Math.round(v * DPR) / DPR;
-    const gap = Math.max(1 / DPR, s * 0.07);
-    const X = px(x + gap / 2), Y = px(y + gap / 2), S2 = px(s - gap);
-    const lip = px(Math.max(1 / DPR * 2, s * 0.14)), hl = px(Math.max(1 / DPR, s * 0.1));
-    path(X, Y, S2, S2, r); c.fillStyle = shade(col, -0.38); c.fill();            // espessura
-    path(X, Y, S2, S2 - lip, r); c.fillStyle = col; c.fill();                     // face
+    // Vale para qualquer celular (densidade 1, 2, 2,625, 3...): as bordas de cada casa
+    // caem em pixels inteiros da tela e o vão entre cubos tem no mínimo 1 ponto, com
+    // cantos pouco arredondados. Assim o contorno fica definido mesmo em cubo pequeno.
+    const dp = n => Math.max(1, Math.round(n * DPR)) / DPR;     // medida em pixels inteiros
+    const x0 = px(x), y0 = px(y), gap = dp(Math.max(1, s * 0.08));
+    const X = x0 + px(gap / 2), Y = y0 + px(gap / 2);
+    const S2 = px(x + s) - x0 - gap, SH = px(y + s) - y0 - gap;
+    const R = Math.min(s * 0.14, S2 / 2), lip = dp(s * 0.13), hl = dp(s * 0.09);
+    path(X, Y, S2, SH, R); c.fillStyle = shade(col, -0.38); c.fill();            // espessura
+    path(X, Y, S2, SH - lip, R); c.fillStyle = col; c.fill();                     // face
     if (s >= 6) {                                                                  // luz em cima
-      c.save(); path(X, Y, S2, S2 - lip, r); c.clip();
+      c.save(); path(X, Y, S2, SH - lip, R); c.clip();
       c.fillStyle = shade(col, 0.28); c.fillRect(X, Y, S2, hl);
       c.restore();
     }
@@ -1520,11 +1525,11 @@
     const r = hub.rect, t = hub.t - hub.popAt;
     const e = easeOutBack(Math.min(1, t / 0.55));
     // Parada, a imagem é copiada pixel a pixel (sem reamostrar = nítida). Só durante o
-    // "pulo" de entrada ela escala; o balanço sobe/desce em pixels inteiros da tela.
-    const bob = Math.round(Math.sin(hub.t * 1.6) * 2 * DPR) / DPR;
+    // "pulo" de entrada ela escala.
+    // parada depois da entrada (balanço em degraus de pixel ficava tremido)
+    const bob = 0;
     ctx.save();
     if (e < 0.999) { ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(e, e); ctx.translate(-r.x - r.w / 2, -r.y - r.h / 2); }
-    else ctx.translate(0, bob);
     ctx.fillStyle = 'rgba(60,30,10,.3)'; rr(r.x + 4, r.y + 8, r.w, r.h, 18); ctx.fill();
     ctx.fillStyle = '#8a5530'; rr(r.x - 6, r.y - 6, r.w + 12, r.h + 12, 22); ctx.fill();
     if (e < 0.999) ctx.drawImage(hub.cv, r.x, r.y, r.w, r.h);
