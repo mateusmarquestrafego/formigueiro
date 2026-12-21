@@ -113,3 +113,9 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 ## Versão (importante ao publicar)
 - A cada publicação, aumente o número em TRÊS lugares iguais: os `?v=N` dos scripts/CSS no index.html, a variável `V` no topo do index.html e o arquivo `version.txt`.
 - O app salvo na tela inicial do iPhone guarda uma cópia antiga; ao abrir, o jogo compara com `version.txt` e recarrega sozinho se houver versão nova.
+
+## Coleção por categoria
+- Cada fase entra numa categoria pelo tema do desenho (`COLLECTIONS`, `THEME_TO_COLLECTION` e `NAME_TO_COLLECTION` em levels.js).
+- A tela Coleção (só pela aba de baixo) lista as 17 categorias com "X de N concluídos"; ao tocar, abre todos os desenhos da categoria: concluídos com miniatura, os outros bloqueados (🔒 Fase N).
+- O catálogo cobre as fases 1 a 1000 (ou mais, se o jogador já passou disso).
+- Prêmio por completar categoria: ainda não (a definir).

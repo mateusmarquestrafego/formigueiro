@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '66';
+      var V = '67';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,7 +20,7 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=66">
+  <link rel="stylesheet" href="style.css?v=67">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -48,7 +48,6 @@
       <button class="side" data-soon="Eventos"><span class="ic">🏆</span><span>Eventos</span></button>
     </div>
     <div class="hub-side right">
-      <button class="side" data-tab="colecao"><span class="ic">🖼️</span><span>Coleção</span></button>
       <button class="side" data-soon="Sem anúncios"><span class="ic">🚫</span><span>Anúncios</span></button>
     </div>
     <div id="hubInfo"><span id="hubDiff" class="diff"></span><span id="hubCubes"></span></div>
@@ -66,9 +65,18 @@
     </div>
   </section>
   <section id="colecao" class="screen" hidden>
-    <h2>Coleção</h2>
-    <p class="sub" id="colSub"></p>
-    <div id="colGrid"></div>
+    <!-- lista de categorias -->
+    <div id="colHome">
+      <h2>Coleção</h2>
+      <p class="sub" id="colSub"></p>
+      <div id="colCats"></div>
+    </div>
+    <!-- uma categoria aberta: todos os desenhos dela (os não concluídos ficam bloqueados) -->
+    <div id="colOpen" hidden>
+      <div class="col-head"><button id="colBack" class="round" title="Voltar">‹</button><h2 id="colTitle"></h2></div>
+      <p class="sub" id="colOpenSub"></p>
+      <div id="colGrid"></div>
+    </div>
   </section>
 
   <nav id="tabbar">
@@ -105,12 +113,12 @@
     <div class="card"><h2></h2><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=66"></script>
-  <script src="art.js?v=66"></script>
-  <script src="artgen.js?v=66"></script>
-  <script src="levels.js?v=66"></script>
-  <script src="fases.js?v=66"></script>
-  <script src="ads.js?v=66"></script>
-  <script src="game.js?v=66"></script>
+  <script src="audio.js?v=67"></script>
+  <script src="art.js?v=67"></script>
+  <script src="artgen.js?v=67"></script>
+  <script src="levels.js?v=67"></script>
+  <script src="fases.js?v=67"></script>
+  <script src="ads.js?v=67"></script>
+  <script src="game.js?v=67"></script>
 </body>
 </html>

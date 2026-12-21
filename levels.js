@@ -152,6 +152,52 @@ function targetCubes(L) {
   return Math.round(Math.min(1200, base + a * 320));
 }
 
+// ================= COLEÇÃO POR CATEGORIA =================
+// Cada fase pertence a uma categoria da coleção (pelo tema do desenho). Barato: não
+// desenha nada, só descobre qual desenho a fase usa.
+const COLLECTIONS = [
+  { id: 'comidas',   name: 'Frutas e Comidas', icon: '🍎' },
+  { id: 'doces',     name: 'Doces',            icon: '🧁' },
+  { id: 'animais',   name: 'Animais',          icon: '🐱' },
+  { id: 'aves',      name: 'Pássaros',         icon: '🐦' },
+  { id: 'mar',       name: 'Fundo do Mar',     icon: '🐠' },
+  { id: 'insetos',   name: 'Borboletas e Insetos', icon: '🦋' },
+  { id: 'flores',    name: 'Flores',           icon: '🌸' },
+  { id: 'plantas',   name: 'Cactos e Plantas', icon: '🌵' },
+  { id: 'natureza',  name: 'Árvores e Natureza', icon: '🌳' },
+  { id: 'espaco',    name: 'Espaço',           icon: '🪐' },
+  { id: 'ceu',       name: 'Céu e Balões',     icon: '🎈' },
+  { id: 'quadros',   name: 'Quadros Famosos',  icon: '🖼️' },
+  { id: 'magia',     name: 'Magia',            icon: '🧪' },
+  { id: 'joias',     name: 'Joias',            icon: '💎' },
+  { id: 'mandalas',  name: 'Mandalas',         icon: '🔆' },
+  { id: 'monstros',  name: 'Monstrinhos',      icon: '👾' },
+  { id: 'objetos',   name: 'Casa e Objetos',   icon: '🏠' },
+];
+const THEME_TO_COLLECTION = {
+  Comidas: 'comidas', Doces: 'doces', Animais: 'animais', Aves: 'aves', Mar: 'mar', Insetos: 'insetos',
+  Flores: 'flores', Plantas: 'plantas', Natureza: 'natureza', 'Espaço': 'espaco', 'Céu': 'ceu',
+  Quadros: 'quadros', Magia: 'magia', Brilhos: 'joias', Mandalas: 'mandalas', Monstrinhos: 'monstros',
+  Objetos: 'objetos', Tutorial: 'objetos',
+};
+// desenhos feitos à mão que combinam mais com outra categoria
+const NAME_TO_COLLECTION = {
+  'Joaninha': 'insetos', 'Borboleta': 'insetos', 'Peixe-palhaço': 'mar', 'Foguete': 'espaco',
+  'Cogumelo': 'natureza', 'Xícara de café': 'comidas', 'Sorvete': 'doces', 'Coração': 'objetos',
+};
+function levelArtInfo(L) {
+  if (L === 1) return { name: 'Coração', theme: 'Tutorial' };
+  const lib = typeof ART_LIBRARY !== 'undefined' ? ART_LIBRARY : [];
+  const order = typeof ART_ORDER !== 'undefined' ? ART_ORDER : lib.map(a => a.name);
+  const firstGen = 2 + order.length;
+  const art = L >= firstGen && typeof generatedArt === 'function' ? generatedArt(L, firstGen) : (lib.find(a => a.name === order[L - 2]) || lib[0] || {});
+  return { name: art.name, theme: art.theme };
+}
+function levelCollection(L) {
+  const a = levelArtInfo(L);
+  return NAME_TO_COLLECTION[a.name] || THEME_TO_COLLECTION[a.theme] || 'objetos';
+}
+
 function levelConfig(L) {
   if (typeof ART_COLORS !== 'undefined') Object.assign(COLORS, ART_COLORS);
   const rng = mulberry32(L * 7919 + 13);

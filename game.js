@@ -1574,26 +1574,83 @@
     }
   }
 
-  // coleção: desenhos das fases já vencidas (as mais novas primeiro)
-  function buildCollection() {
-    const grid = $('#colGrid'); grid.innerHTML = '';
-    const done = save.level - 1, show = Math.min(done, 60);
-    $('#colSub').textContent = done > 0 ? `${done} desenho${done > 1 ? 's' : ''} completo${done > 1 ? 's' : ''}` : '';
-    if (!done) { grid.innerHTML = '<div class="col-empty">Vença fases para encher sua coleção de desenhos!</div>'; return; }
-    for (let k = 0; k < show; k++) {
-      const n = done - k, cfg = levelConfig(n);
-      const rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
-      const px = 3, cv = document.createElement('canvas');
-      cv.width = rows[0].length * px; cv.height = rows.length * px;
-      const c = cv.getContext('2d');
-      rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = COLORS[r[x]]; c.fillRect(x * px, y * px, px - 0.5, px - 0.5); } });
-      const card = document.createElement('div');
-      card.className = 'col-card'; card.style.animationDelay = Math.min(k, 20) * 25 + 'ms';
-      card.appendChild(cv);
-      card.appendChild(document.createTextNode(`${n} · ${cfg.name || 'Fase ' + n}`));
-      grid.appendChild(card);
-    }
+  // ================= COLEÇÃO (por categoria) =================
+  // Cada fase entra numa categoria (Frutas, Quadros Famosos...). A tela mostra as
+  // categorias com o progresso (concluídos de total); ao tocar, abre todos os desenhos
+  // dela: os já concluídos aparecem, os outros ficam bloqueados.
+  // O catálogo cobre as 1000 fases prontas (ou mais, se o jogador já passou disso).
+  let colCache = null;
+  function collectionIndex() {
+    const max = Math.max(1000, save.level - 1);
+    if (colCache && colCache.max === max) return colCache;
+    const byCat = new Map(COLLECTIONS.map(c => [c.id, []]));
+    for (let L = 1; L <= max; L++) byCat.get(levelCollection(L)).push(L);
+    return (colCache = { max, byCat });
   }
+  function buildCollection() {
+    const { byCat } = collectionIndex();
+    $('#colOpen').hidden = true; $('#colHome').hidden = false;
+    const list = $('#colCats'); list.innerHTML = '';
+    let doneAll = 0, totalAll = 0;
+    COLLECTIONS.forEach((cat, k) => {
+      const lv = byCat.get(cat.id); if (!lv.length) return;
+      const done = lv.filter(L => L < save.level).length;
+      doneAll += done; totalAll += lv.length;
+      const b = document.createElement('button');
+      b.className = 'cat-card' + (done === lv.length ? ' done' : '');
+      b.style.animationDelay = Math.min(k, 12) * 30 + 'ms';
+      b.innerHTML = `<span class="cat-ic">${cat.icon}</span><span class="cat-body"><b>${cat.name}</b>` +
+        `<span class="cat-bar"><i style="width:${(done / lv.length * 100).toFixed(1)}%"></i></span>` +
+        `<span class="cat-num">${done} de ${lv.length} concluídos</span></span>`;
+      b.addEventListener('click', () => { sfx('tap'); openCollection(cat); });
+      list.appendChild(b);
+    });
+    $('#colSub').textContent = `${doneAll} de ${totalAll} desenhos`;
+    $('#colecao').scrollTop = 0;
+  }
+  let colRenderId = 0;
+  function openCollection(cat) {
+    const lv = collectionIndex().byCat.get(cat.id);
+    const done = lv.filter(L => L < save.level).length;
+    $('#colHome').hidden = true; $('#colOpen').hidden = false;
+    $('#colTitle').textContent = cat.icon + ' ' + cat.name;
+    $('#colOpenSub').textContent = `${done} de ${lv.length} concluídos`;
+    const grid = $('#colGrid'); grid.innerHTML = '';
+    $('#colecao').scrollTop = 0;
+    const id = ++colRenderId, pending = [];
+    lv.forEach((L, k) => {
+      const card = document.createElement('div');
+      card.style.animationDelay = Math.min(k, 20) * 20 + 'ms';
+      if (L < save.level) {
+        card.className = 'col-card';
+        card.textContent = 'Fase ' + L;
+        pending.push([card, L]);
+      } else {
+        card.className = 'col-card locked';
+        card.innerHTML = '<div class="lock">🔒</div>';
+        card.appendChild(document.createTextNode('Fase ' + L));
+      }
+      grid.appendChild(card);
+    });
+    // miniaturas desenhadas aos poucos (não trava a tela em categorias grandes)
+    const step = () => {
+      if (id !== colRenderId) return;
+      for (let n = 0; n < 8 && pending.length; n++) {
+        const [card, L] = pending.shift(), cfg = levelConfig(L);
+        const rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+        const px = 3, cv = document.createElement('canvas');
+        cv.width = rows[0].length * px; cv.height = rows.length * px;
+        const c = cv.getContext('2d');
+        rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = COLORS[r[x]]; c.fillRect(x * px, y * px, px - 0.5, px - 0.5); } });
+        card.textContent = cfg.name || 'Fase ' + L;
+        card.title = 'Fase ' + L;
+        card.prepend(cv);
+      }
+      if (pending.length) setTimeout(step, 16);
+    };
+    step();
+  }
+  $('#colBack').addEventListener('click', () => { sfx('tap'); buildCollection(); });
 
   // ---- confete ----
   const conf = [];
