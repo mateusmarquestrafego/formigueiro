@@ -897,7 +897,7 @@
   function circle(x, y, r, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); }
 
   let ctxRef = ctx;
-  // cubo com volume: base escura embaixo (espessura), face de cima em degradê, filete de
+  // cubo (ladrilho nítido): base escura embaixo (espessura), face chapada, filete de
   // luz na borda de cima e brilho. Desenha em ctxRef (camada do quadro ou tela).
   function drawCube(x, y, s, col) {
     const c = ctxRef, p = Math.max(0.5, s * 0.045), r = s * 0.2;
@@ -906,19 +906,19 @@
       c.moveTo(X + R, Y); c.arcTo(X + Wd, Y, X + Wd, Y + Ht, R); c.arcTo(X + Wd, Y + Ht, X, Y + Ht, R);
       c.arcTo(X, Y + Ht, X, Y, R); c.arcTo(X, Y, X + Wd, Y, R); c.closePath();
     };
-    const X = x + p, Y = y + p, S2 = s - 2 * p, lip = s * 0.17;
-    // sombra curta no pano
-    path(X + s * 0.04, Y + s * 0.07, S2, S2, r); c.fillStyle = 'rgba(40,30,20,.22)'; c.fill();
-    // espessura (lado de baixo)
-    path(X, Y, S2, S2, r); c.fillStyle = shade(col, -0.42); c.fill();
-    // face de cima
-    const g = c.createLinearGradient(0, Y, 0, Y + S2 - lip);
-    g.addColorStop(0, shade(col, 0.22)); g.addColorStop(0.55, col); g.addColorStop(1, shade(col, -0.08));
-    path(X, Y, S2, S2 - lip, r); c.fillStyle = g; c.fill();
-    if (s >= 9) {
-      c.lineWidth = Math.max(0.6, s * 0.05); c.strokeStyle = 'rgba(255,255,255,.35)';
-      c.beginPath(); c.moveTo(X + r, Y + c.lineWidth); c.lineTo(X + S2 - r, Y + c.lineWidth); c.stroke();
-      path(X + s * 0.16, Y + s * 0.13, s * 0.36, s * 0.14, s * 0.07); c.fillStyle = 'rgba(255,255,255,.5)'; c.fill();
+    // Cubo nítido, estilo ladrilho: cores chapadas (sem degradê nem sombra esfumada,
+    // que em cubo pequeno viram mancha), espaço entre um e outro, borda de baixo
+    // mais escura (espessura) e um filete de luz em cima. Tudo alinhado ao pixel da tela.
+    const px = v => Math.round(v * DPR) / DPR;
+    const gap = Math.max(1 / DPR, s * 0.07);
+    const X = px(x + gap / 2), Y = px(y + gap / 2), S2 = px(s - gap);
+    const lip = px(Math.max(1 / DPR * 2, s * 0.14)), hl = px(Math.max(1 / DPR, s * 0.1));
+    path(X, Y, S2, S2, r); c.fillStyle = shade(col, -0.38); c.fill();            // espessura
+    path(X, Y, S2, S2 - lip, r); c.fillStyle = col; c.fill();                     // face
+    if (s >= 6) {                                                                  // luz em cima
+      c.save(); path(X, Y, S2, S2 - lip, r); c.clip();
+      c.fillStyle = shade(col, 0.28); c.fillRect(X, Y, S2, hl);
+      c.restore();
     }
   }
 
