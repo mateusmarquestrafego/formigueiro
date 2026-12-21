@@ -921,37 +921,52 @@
     r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
     return `rgb(${r},${g},${b})`;
   }
+  const _shadeCache = new Map();
+  function shadeC(hex, f) {   // shade() com memória (o cubo é desenhado muitas vezes por quadro)
+    const k = hex + f; let v = _shadeCache.get(k);
+    if (!v) { v = shade(hex, f); _shadeCache.set(k, v); }
+    return v;
+  }
   function circle(x, y, r, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); }
 
   let ctxRef = ctx;
   // cubo (ladrilho nítido): base escura embaixo (espessura), face chapada, filete de
   // luz na borda de cima e brilho. Desenha em ctxRef (camada do quadro ou tela).
-  function drawCube(x, y, s, col) {
-    const c = ctxRef;
-    const path = (X, Y, Wd, Ht, R) => {
-      c.beginPath(); R = Math.min(R, Wd / 2, Ht / 2);
-      c.moveTo(X + R, Y); c.arcTo(X + Wd, Y, X + Wd, Y + Ht, R); c.arcTo(X + Wd, Y + Ht, X, Y + Ht, R);
-      c.arcTo(X, Y + Ht, X, Y, R); c.arcTo(X, Y, X + Wd, Y, R); c.closePath();
-    };
-    // Cubo nítido, estilo ladrilho: cores chapadas (sem degradê nem sombra esfumada,
-    // que em cubo pequeno viram mancha), espaço entre um e outro, borda de baixo
-    // mais escura (espessura) e um filete de luz em cima. Tudo alinhado ao pixel da tela.
+  function drawCube(x, y, s, col) { drawCubes([x, y], s, col); }
+  // Vários cubos da MESMA cor de uma vez (xy = [x0, y0, x1, y1, ...]): cada camada vira
+  // um único preenchimento, bem mais rápido com centenas de cubos na tela.
+  // Cubo nítido, estilo ladrilho: cor chapada, vão entre cubos, base mais escura
+  // (espessura) e filete de luz em cima. Vale para qualquer celular (densidade 1, 2,
+  // 2,625, 3...): as bordas caem em pixels inteiros da tela e o vão tem no mínimo 1 ponto.
+  function drawCubes(xy, s, col) { fillCubePaths(cubePaths(xy, s, col)); }
+  // monta os contornos (Path2D) das 3 camadas de um lote de cubos da mesma cor
+  function cubePaths(xy, s, col) {
     const px = v => Math.round(v * DPR) / DPR;
-    // Vale para qualquer celular (densidade 1, 2, 2,625, 3...): as bordas de cada casa
-    // caem em pixels inteiros da tela e o vão entre cubos tem no mínimo 1 ponto, com
-    // cantos pouco arredondados. Assim o contorno fica definido mesmo em cubo pequeno.
     const dp = n => Math.max(1, Math.round(n * DPR)) / DPR;     // medida em pixels inteiros
-    const x0 = px(x), y0 = px(y), gap = dp(Math.max(1, s * 0.08));
-    const X = x0 + px(gap / 2), Y = y0 + px(gap / 2);
-    const S2 = px(x + s) - x0 - gap, SH = px(y + s) - y0 - gap;
-    const R = Math.min(s * 0.14, S2 / 2), lip = dp(s * 0.13), hl = dp(s * 0.09);
-    path(X, Y, S2, SH, R); c.fillStyle = shade(col, -0.38); c.fill();            // espessura
-    path(X, Y, S2, SH - lip, R); c.fillStyle = col; c.fill();                     // face
-    if (s >= 6) {                                                                  // luz em cima
-      c.save(); path(X, Y, S2, SH - lip, R); c.clip();
-      c.fillStyle = shade(col, 0.28); c.fillRect(X, Y, S2, hl);
-      c.restore();
+    const gap = dp(Math.max(1, s * 0.08)), lip = dp(s * 0.13), hl = dp(s * 0.09), hg = px(gap / 2);
+    const Rr = s * 0.14, base = new Path2D(), light = new Path2D(), face = new Path2D();
+    const rect = (P, X, Y, Wd, Ht, R) => {
+      R = Math.max(0, Math.min(R, Wd / 2, Ht / 2));
+      P.moveTo(X + R, Y); P.arcTo(X + Wd, Y, X + Wd, Y + Ht, R); P.arcTo(X + Wd, Y + Ht, X, Y + Ht, R);
+      P.arcTo(X, Y + Ht, X, Y, R); P.arcTo(X, Y, X + Wd, Y, R); P.closePath();
+    };
+    for (let k = 0; k < xy.length; k += 2) {
+      const x = xy[k], y = xy[k + 1], x0 = px(x), y0 = px(y);
+      const X = x0 + hg, Y = y0 + hg, S2 = px(x + s) - x0 - gap, SH = px(y + s) - y0 - gap, FH = SH - lip;
+      rect(base, X, Y, S2, SH, Rr);                                  // espessura
+      if (s >= 6) {
+        rect(light, X, Y, S2, FH, Rr);                               // luz em cima
+        const r2 = Math.max(0, Math.min(Rr, S2 / 2, (FH - hl) / 2)), Y2 = Y + hl, B = Y + FH;
+        face.moveTo(X, Y2); face.lineTo(X + S2, Y2); face.arcTo(X + S2, B, X, B, r2); face.arcTo(X, B, X, Y2, r2); face.closePath();
+      } else rect(face, X, Y, S2, FH, Rr);
     }
+    return { col, base, light: s >= 6 ? light : null, face };
+  }
+  function fillCubePaths(p) {
+    const c = ctxRef;
+    c.fillStyle = shadeC(p.col, -0.38); c.fill(p.base);
+    if (p.light) { c.fillStyle = shadeC(p.col, 0.28); c.fill(p.light); }
+    c.fillStyle = p.col; c.fill(p.face);
   }
 
   // formiga vista de cima: abdômen, tórax e cabeça na cor da caixa, contorno escuro,
@@ -1156,82 +1171,83 @@
   }
 
   // ---- toalha xadrez do tabuleiro (gerada uma vez por tamanho) ----
-  let clothCv = null;
-  function buildCloth() {
-    const bw = L.bw, bh = L.bh, cs = L.cs;
-    clothCv = document.createElement('canvas');
-    clothCv.width = Math.round(bw * DPR); clothCv.height = Math.round(bh * DPR);
-    clothCv.w = bw; clothCv.h = bh;
-    const c = clothCv.getContext('2d');
-    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // Toalha e cubos são desenhados DIRETO na tela a cada quadro (como as formigas).
+  // Copiar uma imagem pronta para a tela deixava tudo borrado no iPhone.
+  let clothCv = null;   // (não usado mais; mantido para o reset do layout)
+  function paintCloth(X, Y) {
+    const bw = L.bw, bh = L.bh, cs = L.cs, c = ctx;
     const R = cs * 0.6;
-    c.beginPath(); c.moveTo(R, 0); c.arcTo(bw, 0, bw, bh, R); c.arcTo(bw, bh, 0, bh, R); c.arcTo(0, bh, 0, 0, R); c.arcTo(0, 0, bw, 0, R); c.closePath();
+    c.save();
+    c.beginPath(); c.moveTo(X + R, Y); c.arcTo(X + bw, Y, X + bw, Y + bh, R); c.arcTo(X + bw, Y + bh, X, Y + bh, R); c.arcTo(X, Y + bh, X, Y, R); c.arcTo(X, Y, X + bw, Y, R); c.closePath();
     c.save(); c.clip();
-    // toalha xadrez suave (quadrados grandes, cor clarinha)
-    c.fillStyle = '#f5f2e6'; c.fillRect(0, 0, bw, bh);
+    c.fillStyle = '#f5f2e6'; c.fillRect(X, Y, bw, bh);
     const sq = Math.max(16, cs * 3);
     c.fillStyle = 'rgba(140,175,125,.12)';
-    for (let x = 0; x < bw; x += sq * 2) c.fillRect(x, 0, sq, bh);
-    for (let y = 0; y < bh; y += sq * 2) c.fillRect(0, y, bw, sq);
+    for (let x = 0; x < bw; x += sq * 2) c.fillRect(X + x, Y, Math.min(sq, bw - x), bh);
+    for (let y = 0; y < bh; y += sq * 2) c.fillRect(X, Y + y, bw, Math.min(sq, bh - y));
     c.restore();
     c.strokeStyle = 'rgba(90,120,80,.45)'; c.lineWidth = 1.2; c.setLineDash([4, 3]);
-    c.beginPath(); c.moveTo(R + 3, 3); c.arcTo(bw - 3, 3, bw - 3, bh - 3, R); c.arcTo(bw - 3, bh - 3, 3, bh - 3, R); c.arcTo(3, bh - 3, 3, 3, R); c.arcTo(3, 3, bw - 3, 3, R); c.stroke();
+    c.beginPath(); c.moveTo(X + R + 3, Y + 3); c.arcTo(X + bw - 3, Y + 3, X + bw - 3, Y + bh - 3, R); c.arcTo(X + bw - 3, Y + bh - 3, X + 3, Y + bh - 3, R); c.arcTo(X + 3, Y + bh - 3, X + 3, Y + 3, R); c.arcTo(X + 3, Y + 3, X + bw - 3, Y + 3, R); c.stroke();
+    c.restore();
   }
 
-  // ---- camada dos cubos ----
-  let boardCv = null;
-  function renderBoard() {
-    if (!boardCv) boardCv = document.createElement('canvas');
-    renderGrid(boardCv, S.grid);
+  // ---- cubos do pano (direto na tela; rowFn opcional desloca/esmaece cada fileira) ----
+  function paintGrid(grid, X, Y, rowFn) {
+    const cs = L.cs, W = S.W;
+    const keep = ctxRef; ctxRef = ctx;
+    const flush = (byCol) => { for (const [v, xy] of byCol) drawCubes(xy, cs, S.colors[v]); };
+    if (!rowFn) {
+      // contornos montados uma vez e reaproveitados até o desenho mudar
+      const key = [grid === S.grid ? 'g' : 'g0', X, Y, cs, DPR].join('|');
+      let pc = grid === S.grid ? S._paths : S._paths0;
+      if (!pc || pc.key !== key || (grid === S.grid && S.boardDirty)) {
+        const byCol = new Map();
+        for (let i = 0; i < grid.length; i++) {
+          const v = grid[i]; if (v < 0) continue;
+          let a = byCol.get(v); if (!a) byCol.set(v, a = []);
+          a.push(X + ((i % W) + 1) * cs, Y + (((i / W) | 0) + 1) * cs);
+        }
+        pc = { key, list: [...byCol].map(([v, xy]) => cubePaths(xy, cs, S.colors[v])) };
+        if (grid === S.grid) S._paths = pc; else S._paths0 = pc;
+      }
+      for (const p of pc.list) fillCubePaths(p);
+    } else {
+      for (let r = 0; r < S.H; r++) {
+        const o = rowFn(r); if (!o) continue;
+        ctx.globalAlpha = o.a;
+        const byCol = new Map();
+        for (let x = 0; x < W; x++) {
+          const v = grid[r * W + x]; if (v < 0) continue;
+          let a = byCol.get(v); if (!a) byCol.set(v, a = []);
+          a.push(X + (x + 1) * cs, Y + (r + 1) * cs + o.dy);
+        }
+        flush(byCol);
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctxRef = keep;
     S.boardDirty = false;
   }
-  function renderGrid(cv, grid) {
-    const cs = L.cs;
-    cv.width = Math.round(L.bw * DPR); cv.height = Math.round(L.bh * DPR);
-    const save2 = ctx;
-    const b = cv.getContext('2d');
-    b.setTransform(DPR, 0, 0, DPR, 0, 0);
-    // reaproveita drawCube trocando o contexto temporariamente
-    ctxRef = b;
-    for (let i = 0; i < grid.length; i++) {
-      const v = grid[i];
-      if (v < 0) continue;
-      drawCube(((i % S.W) + 1) * cs, (((i / S.W) | 0) + 1) * cs, cs, S.colors[v]);
-    }
-    ctxRef = save2;
-  }
 
-  // copia uma camada pronta 1:1 nos pixels da tela (sem esticar nem reamostrar = nítido)
-  function blitExact(img, x, y) {
-    const m = ctx.getTransform();
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, Math.round(m.e + x * m.a), Math.round(m.f + y * m.d));
-    ctx.restore();
-  }
   // ---- entrada da fase: as fileiras de cubos caem no pano, de cima para baixo ----
   const INTRO_T = 1.0;
   const easeOutBack = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
   function drawBoardIntro() {
-    const { cs, bx, by, bw } = L;
-    for (let r = 0; r < S.H; r++) {
+    const { cs, bx, by } = L;
+    paintGrid(S.grid, bx, by, r => {
       const t = Math.max(0, Math.min(1, (S.intro - (r / S.H) * 0.6) / 0.35));
-      if (t <= 0) continue;
-      const y = (r + 1) * cs, off = (1 - easeOutBack(t)) * -cs * 5;
-      ctx.globalAlpha = Math.min(1, t * 2);
-      ctx.drawImage(boardCv, 0, y * DPR, boardCv.width, cs * DPR, bx, by + y + off, bw, cs);
-    }
-    ctx.globalAlpha = 1;
+      if (t <= 0) return null;
+      return { dy: (1 - easeOutBack(t)) * -cs * 5, a: Math.min(1, t * 2) };
+    });
   }
   // ---- vitória: o desenho completo reaparece no pano com um brilho passando ----
-  let winCv = null;
   function drawWinPicture() {
     const { bx, by, bw, bh } = L, t = S.winT || 0;
-    if (!winCv || winCv.n !== S.n || winCv.cs !== L.cs) { winCv = document.createElement('canvas'); renderGrid(winCv, S.grid0); winCv.n = S.n; winCv.cs = L.cs; }
     const a = Math.min(1, t / 0.8), sc = 0.94 + 0.06 * easeOutBack(a);
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.translate(bx + bw / 2, by + bh / 2); ctx.scale(sc, sc);
-    ctx.drawImage(winCv, -bw / 2, -bh / 2, bw, bh);
+    if (sc < 0.999) { ctx.translate(bx + bw / 2, by + bh / 2); ctx.scale(sc, sc); ctx.translate(-bx - bw / 2, -by - bh / 2); }
+    const keepA = ctx.globalAlpha; paintGrid(S.grid0, bx, by, () => ({ dy: 0, a: keepA }));
     ctx.restore();
     const k = (t - 0.5) / 1.0;
     if (k > 0 && k < 1) {
@@ -1251,13 +1267,11 @@
 
     // toalha xadrez (verde-sálvia) com sombra e borda costurada
     ctx.fillStyle = 'rgba(60,30,10,.28)'; rr(bx + 3, by + 6, bw, bh, cs * 0.6); ctx.fill();
-    if (!clothCv || clothCv.w !== bw || clothCv.h !== bh || clothCv.dpr !== DPR) { buildCloth(); clothCv.dpr = DPR; }
-    blitExact(clothCv, bx, by);
+    paintCloth(bx, by);
 
-    // cubos (desenhados numa camada guardada; só redesenha quando muda)
-    if (S.boardDirty || !boardCv || boardCv.dpr !== DPR) { renderBoard(); boardCv.dpr = DPR; }
+    // cubos (direto na tela, alinhados ao pixel)
     if (S.intro != null && S.intro < INTRO_T) drawBoardIntro();
-    else blitExact(boardCv, bx, by);
+    else paintGrid(S.grid, bx, by);
     if (S.state === 'won') drawWinPicture();
 
     // formigueiro: buraco de terra na borda de cima
@@ -1514,10 +1528,17 @@
     for (let y = 0; y < h; y += sq * 2) ctx.fillRect(X, Y + y, w, sq);
     ctx.restore();
     const keep = ctxRef; ctxRef = ctx;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const ch = rows[y][x];
-      if (ch !== '.') drawCube(X + pad + x * cs, Y + pad + y * cs, cs, COLORS[ch]);
+    const key = [X, Y, cs, DPR, save.level].join('|');
+    if (!hub.paths || hub.paths.key !== key) {
+      const byCol = new Map();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const ch = rows[y][x]; if (ch === '.') continue;
+        let a = byCol.get(ch); if (!a) byCol.set(ch, a = []);
+        a.push(X + pad + x * cs, Y + pad + y * cs);
+      }
+      hub.paths = { key, list: [...byCol].map(([ch, xy]) => cubePaths(xy, cs, COLORS[ch])) };
     }
+    for (const p of hub.paths.list) fillCubePaths(p);
     ctxRef = keep;
   }
   function drawHub() {
