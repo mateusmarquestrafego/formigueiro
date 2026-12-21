@@ -109,3 +109,7 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 - Grupo ligado de N caixas pede N + 2 vagas (grupo de 3 → 5 vagas). Grupos são de 2 ou 3 caixas; raramente, numa fase muito difícil, de 4 (6 vagas).
 - Se o robô não vence a fase nem com a fila mais arrumada, ela ganha uma vaga a mais (até 7): são as fases que "requerem mais".
 - As fases prontas (fases.js) guardam quantas vagas cada fase usa.
+
+## Versão (importante ao publicar)
+- A cada publicação, aumente o número em TRÊS lugares iguais: os `?v=N` dos scripts/CSS no index.html, a variável `V` no topo do index.html e o arquivo `version.txt`.
+- O app salvo na tela inicial do iPhone guarda uma cópia antiga; ao abrir, o jogo compara com `version.txt` e recarrega sozinho se houver versão nova.

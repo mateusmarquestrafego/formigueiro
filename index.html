@@ -4,6 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#f4ead5">
+  <!-- Atualização automática: o app salvo na tela inicial do iPhone guarda uma cópia
+       antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
+  <script>
+    (function () {
+      var V = '65';
+      fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
+        v = (v || '').trim();
+        if (!v || v === V) return;
+        var k = 'formigueiro_upd_' + v;
+        if (sessionStorage.getItem(k)) return;          // evita recarregar em laço
+        sessionStorage.setItem(k, '1');
+        location.replace(location.pathname + '?v=' + v + location.hash);
+      }).catch(function () {});
+    })();
+  </script>
   <title>Formigueiro</title>
   <link rel="stylesheet" href="style.css?v=65">
 </head>
