@@ -36,7 +36,14 @@
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_SAVE)); }
   }
   let frozen = false;      // trocando pelo progresso da conta: nada mais grava até recarregar
-  function persist() { if (frozen) return; localStorage.setItem(SAVE_KEY, JSON.stringify(save)); refreshHud(); }
+  // ouro e mel ganhos na vida toda: conta toda vez que o saldo sobe, venha de onde vier
+  let ouroAntes = save.coins || 0, melAntes = save.mel || 0;
+  function contaGanhos() {
+    const c = save.coins || 0, m = save.mel || 0;
+    if (c > ouroAntes) Social.add('go', c - ouroAntes); if (m > melAntes) Social.add('me', m - melAntes);
+    ouroAntes = c; melAntes = m;
+  }
+  function persist() { if (frozen) return; contaGanhos(); localStorage.setItem(SAVE_KEY, JSON.stringify(save)); refreshHud(); }
 
   let S = null;          // estado da fase
   let noQueen = false;   // testes das fases: sem a vaga extra da Rainha
@@ -352,7 +359,7 @@
     S.ants = S.ants.filter(a => a.c !== c);
     for (const t of [...S.reserved]) if (S.grid[t] < 0) S.reserved.delete(t);
     S.dirty = true; S.boardDirty = true;
-    save.boosters.vacuum--; msPower(); persist();
+    save.boosters.vacuum--; msPower('vacuum'); persist();
     setMode(null); sfx('win');
   }
 
@@ -576,11 +583,23 @@
     }
   }
   let lastDeliver = 0;
+  // blocos: total da vida e recorde num dia só (dia de Brasília)
+  function contaBloco() {
+    const q = Social.stats(), d = Math.floor((Date.now() + (save.ckOff || 0) - 3 * 3600e3) / 86400e3);
+    q.bl = (q.bl || 0) + 1; if (q.bd !== d) { q.bd = d; q.bn = 0; } q.bn++; if (q.bn > (q.bm || 0)) q.bm = q.bn;
+  }
+  function corNome(h) {
+    const n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, M = Math.max(r, g, b), d = M - Math.min(r, g, b);
+    if (M < 62) return 'preto'; if (d / M < 0.16) return M > 205 ? 'branco' : 'cinza';
+    let H = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; H *= 60;
+    if ((H < 45 || H >= 345) && M < 150) return 'marrom';
+    return H < 15 || H >= 345 ? (d / M < 0.5 ? 'rosa' : 'vermelho') : H < 42 ? 'laranja' : H < 68 ? 'amarelo' : H < 165 ? 'verde' : H < 255 ? 'azul' : H < 292 ? 'roxo' : 'rosa';
+  }
   function deliver(box) {
     box.count--;
     if (S.dry) return;
-    msEvent('block');
-    if (box.count === 0) { msEvent('box', colorFam(S.colors[box.color])); persist(); }
+    msEvent('block'); contaBloco();
+    if (box.count === 0) { const c = (Social.stats().cor = Social.stats().cor || {}), k = corNome(S.colors[box.color]); Social.add('cx'); c[k] = (c[k] || 0) + 1; msEvent('box', colorFam(S.colors[box.color])); persist(); }
     if (box.count === 0) sfx('boxDone');
     else if (S.t - lastDeliver > 0.07) { sfx('deliver'); lastDeliver = S.t; }
   }
@@ -915,7 +934,7 @@
     if (save.boosters[kind] <= 0) { offerBooster(kind); return; }
     if (kind === 'slot') {
       if (S.slots.length >= S.maxSlots) { toast('Máximo de vagas atingido', 1200); return; }
-      S.slots.push(null); save.boosters.slot--; msPower(); persist(); layout(); toast('+1 vaga!', 1000);
+      S.slots.push(null); save.boosters.slot--; msPower('slot'); persist(); layout(); toast('+1 vaga!', 1000);
       slotPopFx(); return;
     }
     if (kind === 'shuffle') { doShuffle(); return; }
@@ -953,7 +972,7 @@
       b.shuf = { ...from.get(b), t: -(seq++) * 0.03, spin: Math.random() < 0.5 ? -1 : 1 };
     }));
     S.shufT = 0.9;
-    if (!gratis) { save.boosters.shuffle--; msPower(); persist(); }
+    if (!gratis) { save.boosters.shuffle--; msPower('shuffle'); persist(); }
     S.shake = 0.25; sfx('place'); toast('Fila embaralhada!', 900); return true;
   }
 
@@ -1014,7 +1033,7 @@
           const from = new Map();
           S.columns.forEach((cl, ci) => cl.forEach((b, k) => { if (b === box || (box.group != null && b.group === box.group)) { const r = queueRect(ci, k); from.set(b, { x: r.x, y: Math.min(r.y, L.qClip - r.h * 0.5) }); } }));
           if (placeBox(c, kk)) {
-            save.boosters.grab--; msPower(); persist(); closeHook();
+            save.boosters.grab--; msPower('grab'); persist(); closeHook();
             const items = [];
             S.slots.forEach((sl, i) => { if (sl && from.has(sl.box)) { sl.hooked = true; sl.fly = null; sl.cd += 0.9; items.push({ s: sl, i, from: from.get(sl.box) }); } });
             S.fx.push({ type: 'hook', t: 0, dur: 0.9, items });
@@ -2424,7 +2443,7 @@
     const t = ckToday(), st = ckState(), needs = ckNeeds(t.days);
     const i = needs.findIndex((nd, k) => !st.tiers[k] && st.got.length >= nd);
     if (i < 0) { ckBusy = false; renderCk(); return; }
-    st.tiers[i] = true; persist();
+    st.tiers[i] = true; Social.add('bx'); persist();
     const b = document.querySelector(`.ck-chest[data-i="${i}"]`);
     b.classList.remove('next'); b.classList.add('shake');
     setTimeout(() => {
@@ -2992,7 +3011,7 @@
     }
   }
   function msLose() { if (save.ms) save.ms.m.forEach(m => { if (MS_KINDS[m.k].streak && !msFull(m)) m.n = 0; }); }
-  function msPower() { if (S) S.power = true; msEvent('power'); }
+  function msPower(k) { if (S) S.power = true; if (!(S && S.dry)) Social.add('p_' + k); msEvent('power'); }
   // aviso pequeno de missão completa (um de cada vez)
   const msNotes = []; let msNoting = false;
   function msNote(k) { msNotes.push(k); if (!msNoting) msNextNote(); }
@@ -3059,7 +3078,7 @@
     msBusy = true;
     if (!(await msGuard())) return;
     const st = msState(); if (st.chest || !st.m.every(m => m.got)) { msEnd(); return; }
-    st.chest = true; persist();
+    st.chest = true; Social.add('bx'); persist();
     const b = $('#msChest'); b.classList.remove('next'); b.classList.add('shake');
     setTimeout(() => { b.classList.add('open'); sparks(b); sfx('win'); msTip('Baú aberto!'); giveReward(msChestRw(), b, msEnd); }, 700);
   }
@@ -3194,7 +3213,7 @@
   const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
   Social.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, showModal, hideModal, free: hubFree, maxLives: MAX_LIVES,
     lives: () => { tickLives(); return save.lives; }, addLives: n => { save.lives = Math.min(MAX_LIVES, save.lives + n); if (save.lives >= MAX_LIVES) save.livesAt = 0; persist(); },
-    inGame: () => screen === 'game', hubNow: showHubNow, askName, sync: syncNow, soon: syncSoon, renderProf, clock: fmtClock, challenge: startChallenge, shown: () => save.coins - coinHold,
+    inGame: () => screen === 'game', hubNow: showHubNow, askName, sync: syncNow, soon: syncSoon, renderProf, svg: boosterSvg, clock: fmtClock, challenge: startChallenge, shown: () => save.coins - coinHold,
     copy: t => navigator.clipboard.writeText(t) });
   Eventos.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, showModal, hideModal, free: hubFree, ad, playDay,
     play: () => playLevel(save.level), hubNow: showHubNow, sync: syncNow, soon: syncSoon, clock: fmtClock, copy: t => navigator.clipboard.writeText(t) });

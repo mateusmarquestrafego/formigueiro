@@ -279,6 +279,7 @@ const X1 = (() => {
     const d = day(); m.ouro = 0;
     if (v.k === 'r' && d.last !== v.m) {
       d.last = v.m; if (v.p1 != null) d.pts = v.p1;
+      const q = Social.stats(); q.x1j = (q.x1j || 0) + 1; q.x1s = v.res === 1 ? (q.x1s || 0) + 1 : 0; q.x1m = Math.max(q.x1m || 0, q.x1s); if (v.res === 1) q.x1v = (q.x1v || 0) + 1; if (v.p1 != null) q.x1p = Math.max(q.x1p == null ? -1 : q.x1p, v.p1);
       if (v.res === 1) { d.w++; if (d.pg < X1C.vitoriasPagas) { d.pg++; m.ouro = X1C.vitoria; G.save().coins += m.ouro; } }
       G.persist(); G.soon();
     }
@@ -303,7 +304,7 @@ const X1 = (() => {
     perfil: t => { $('#perfil').style.zIndex = 23; Social.openProfile(t); },
     procurar: () => { if (!find) procurar(null); }, cancelar: () => parar(true), convidar,
     amigo: () => act(async () => { const r = await rpc('room'); if (r.t != null) entrar(r); else procurar({ m: r.m, code: r.code }); }),
-    bau: (_, el) => act(async () => { if (!bauOk()) return; day().bau = true; G.persist(); G.soon(); await dar(Loja.parse(X1C.bau.premio), el); paint('x1'); G.refresh(); }),
+    bau: (_, el) => act(async () => { if (!bauOk()) return; day().bau = true; Social.add('bx'); G.persist(); G.soon(); await dar(Loja.parse(X1C.bau.premio), el); paint('x1'); G.refresh(); }),
     dobrar: (_, el) => act(async () => { if (!M || !M.ouro || M.dobrou || !(await G.ad('x1_dobro'))) return; M.dobrou = true; await dar(Loja.parse('moedas ' + M.ouro), el); if (M) paint('x1f'); }),
     continuar() { if (M && M.v && M.v.k === 'r' && M.v.p0 == null && M.v.p1 != null && me && me.hist && me.hist.length >= 10) { M.saiu = true; G.sfx('win'); G.confetti(160); show('x1p'); hide('x1f'); return; } sair(); },
     fecharank: () => sair(),
@@ -331,6 +332,6 @@ const X1 = (() => {
     if (v && !v.over) entrar(v);
     else if (v && v.over && v.res != null) { G.hideModal(); M = { id: v.m, l: v.l, k: v.k, solo: v.k === 's', op: v.op || {} }; fim(v); }
   }
-  return { init, boot, closeAll, travou, limpou, liberou, botao, emb, reset() { me = null; board = {}; }, isOpen: () => !!M || OV.some(id => !$('#' + id).hidden),
+  return { init, boot, rankNome: p => X1C.ranks[rk(p)][0], closeAll, travou, limpou, liberou, botao, emb, reset() { me = null; board = {}; }, isOpen: () => !!M || OV.some(id => !$('#' + id).hidden),
     wallet: () => { const id = ['x1p', 'x1f'].find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; } };
 })();

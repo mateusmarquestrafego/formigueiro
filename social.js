@@ -163,7 +163,7 @@ const Social = (() => {
       return `<div class="in"><div class="bar">${back}<b>${me ? 'Meu perfil' : 'Perfil'}</b>${me ? '<button class="wal" data-a="editar">Editar</button>' : ''}</div>
       <div class="tp"><div class="fa gr${p.queen ? ' qq' : ''}">${p.queen ? im('coroa', 'kq') : ''}${face(me ? s.color || 0 : p.c)}</div><div class="nmm">${esc(n)}</div><small>Fase ${me ? s.level : p.l}${p.since ? ' · joga desde ' + mes(p.since) : ''}</small></div>
       ${me && !Online.logged ? '<button class="cd amb cta" data-a="conta">🔒<b>Guarde seu progresso<small>Crie sua conta ou entre</small></b><span>›</span></button>' : ''}${me ? '<button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>' : ''}
-      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}
+      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
       <div class="cd cq"><div class="cqt"><b>Conquistas</b><span>${tot} de ${ALL.length}</span></div>${med.length ? `<div class="mds">${med.map(medal).join('')}</div>` : `<small>${me ? 'Vença fases para ganhar suas medalhas.' : 'Nenhuma medalha ainda.'}</small>`}${me ? `<button class="bt ${rd ? 'g' : 'y'} s" data-a="conq">${rd ? `Pegar prêmios (${rd})` : 'Ver todas'}</button>` : ''}</div>
       ${me ? '' : `<div class="two"><button class="bt g fx st" data-a="adicionar"${p.friend || p.asked ? ' disabled' : ''}>${p.friend ? 'Amigos ✓' : p.asked ? 'Pedido enviado' : 'Adicionar'}</button><button class="bt p fx st" data-a="desafiar">Desafiar</button></div>${p.friend ? '<button class="no" data-a="remover">Remover dos amigos</button>' : ''}`}</div>`;
     },
@@ -171,13 +171,31 @@ const Social = (() => {
       const f = a => got(a) ? 2 : a.f() >= a.n ? 0 : 1, l = ALL.map(a => ({ a, k: f(a), v: Math.min(1, a.f() / a.n) })).sort((x, y) => x.k - y.k || y.v - x.v || x.a.i - y.a.i);
       return `<div class="in"><div class="bar">${back}<b>Conquistas</b><span class="wal">${(G.save().ach || []).length} de ${ALL.length}</span><span class="wal" data-c>${coin}<b>${mil(G.shown())}</b></span></div>${l.map(({ a, k, v }) => `<div class="cd ac${['  pega', '', ' feito'][k]}"><span class="aci">${im(a.ic)}</span><div class="fx"><b>${a.t}</b><small>${a.d}</small>${k === 1 ? `<div class="br"><i style="width:${v * 100}%"></i><span>${mil(a.f())} / ${mil(a.n)}</span></div>` : ''}</div>${k === 2 ? '<em>✓</em>' : k === 0 ? `<button class="bt g s" data-a="medalha:${a.id}">Pegar<br>${coin}${a.c}</button>` : `<span class="pr2">${coin}${a.c}</span>`}</div>`).join('')}</div>`;
     },
+    // tudo o que o jogo conta da pessoa (vai virar título, moldura e ícone no futuro)
+    stats() {
+      const s = G.save(), q = st(), t = tot && tot !== 'erro' ? tot : null, n = v => v == null ? '–' : v >= 1e6 ? (Math.floor(v / 1e5) / 10).toLocaleString('pt-BR') + ' mi' : mil(v), z = k => n(q[k] || 0);
+      const tempo = x => { const m = Math.floor(x / 60), h = Math.floor(m / 60); return h ? `${mil(h)}h${h < 100 ? String(m % 60).padStart(2, '0') : ''}` : m + ' min'; };
+      const best = Object.values(s.best || {}), cor = Object.entries(q.cor || {}).sort((a, b) => b[1] - a[1])[0], dw = (s.dw || []).length, sv = k => `<span class="ps">${G.svg(k)}</span>`;
+      const sec = (tt, l) => `<div class="tt">${tt}</div><div class="sts">${l.map(([v, d, i]) => `<div>${i || ''}<b>${v}</b><small>${d}</small></div>`).join('')}</div>`;
+      return `<div class="in"><div class="bar">${back}<b>Estatísticas</b></div>
+      <div class="two sth"><div class="cd"><svg viewBox="0 0 48 48" aria-hidden="true">${[['#e5484d',3,24],['#3e8ef7',25,24],['#f7b52b',14,3]].map(([c,x,y])=>`<rect x="${x}" y="${y+2}" width="20" height="20" rx="5" fill="#0004"/><rect x="${x}" y="${y}" width="20" height="20" rx="5" fill="${c}"/><rect x="${x+3}" y="${y+3}" width="14" height="5" rx="2.500" fill="#fff" opacity=".45"/>`).join('')}</svg><span><b>${z('bl')}</b><small>blocos pegos</small></span></div><div class="cd">${im('relogio')}<span><b>${t ? tempo(t.s) : '–'}</b><small>de jogo</small></span></div></div>
+      ${sec('Fases', [[n(s.level - 1), 'fases vencidas'], [n(bosses()), 'muito difíceis'], [n(best.length), 'sem usar ajuda'], [t ? n(t.w) : '–', 'vitórias'], [t ? n(t.l) : '–', 'derrotas'], [t && t.w + t.l ? Math.round(t.w / (t.w + t.l) * 100) + '%' : '–', 'de vitórias']])}
+      ${sec('Recordes', [[best.length ? G.clock(best.reduce((a, b) => Math.min(a, b))) : '–', 'fase mais rápida'], ['×' + String(1 + (s.maxStreak || 0) * .25).replace('.', ','), 'maior sequência'], [z('bm'), 'blocos em um dia']])}
+      ${sec('Caixas e poderes', [[z('cx'), 'caixas completas'], [cor ? cor[0][0].toUpperCase() + cor[0].slice(1) : '–', 'cor mais usada'], [n(['slot', 'shuffle', 'grab', 'vacuum'].reduce((a, k) => a + (q['p_' + k] || 0), 0)), 'poderes usados']])}
+      <div class="sts q4">${[['slot', 'vaga extra'], ['shuffle', 'embaralhar'], ['grab', 'gancho'], ['vacuum', 'ímã']].map(([k, d]) => `<div>${sv(k)}<b>${z('p_' + k)}</b><small>${d}</small></div>`).join('')}</div>
+      ${sec('x1', [[z('x1j'), 'partidas'], [z('x1v'), 'vitórias'], [z('x1m'), 'maior sequência']])}<div class="sts umq"><div><small>Melhor rank</small><b>${q.x1p == null ? 'Ainda sem rank' : X1.rankNome(q.x1p)}</b></div></div>
+      ${sec('Desafios', [[n(dw), 'desafios do dia'], [n((s.tm || []).length), 'meses perfeitos'], [z('ch'), 'desafios de amigos']])}
+      ${sec('Coleção e ganhos', [[n(s.level - 1 + dw), 'desenhos completos'], [n((s.fb || 0) + (q.bx || 0)), 'baús abertos'], [z('ms'), 'missões'], [z('go'), 'ouro ganho', im('moeda')], [z('me'), 'mel ganho', im('mel')], [t ? n(t.v) : '–', 'vídeos vistos', im('video')]])}
+      ${sec('Amigos e presença', [[n(s.nf || 0), 'amigos'], [z('lv'), 'vidas enviadas'], [t ? n(t.d) : '–', 'dias jogados']])}
+      <div class="obs">${prof && prof.since ? 'Você joga desde ' + mes(prof.since) + '. ' : ''}Blocos, caixas, poderes, x1, ouro e mel começaram a ser contados agora.${t ? '' : ' Sem internet, alguns números ficam com –.'}</div></div>`;
+    },
     premio() {
       const x = (G.save().pz || [])[0]; if (!x) return '';
       const c = prizeOf(x), b = Math.min(x.pos, x.lpos || 1e9), t = b <= 3 ? ['trofeu', 'trofeu-prata', 'trofeu-bronze'][b - 1] : 'bau1a';
       return `<i class="ray r2"></i><div class="in"><div class="ttl">Fim do mês!</div><div class="sub">Ranking de ${mes(x.m)}</div>${im(t, 'xl tr2')}<div class="pan"><div class="pos">Você ficou em <b>${mil(x.pos)}º</b></div>${x.lpos ? `<div class="pos p2x">${crown}Liga da Rainha: <b>${mil(x.lpos)}º</b></div>` : ''}${c ? `<div class="its">${Loja.chips(c)}</div>` : ''}<div class="see2">${b <= 3 ? 'O troféu já está no seu perfil!' : c ? 'Mandou bem!' : 'Um novo mês começou. Todo mundo do zero!'}</div><button class="bt g l" data-a="receber">${c ? 'Pegar prêmio' : 'Bora jogar'}</button></div></div>`;
     },
   };
-  const OV = ['premio', 'conq', 'convite', 'pontos', 'perfil', 'amigos', 'rank'];
+  const OV = ['premio', 'stats', 'conq', 'convite', 'pontos', 'perfil', 'amigos', 'rank'];
   function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; if (id === 'rank') el.classList.toggle('li', kind === 'q'); if (id === 'rank' || id === 'perfil') { const v = Social.dots().amigos; el.querySelectorAll('.amdot').forEach(d => { d.hidden = !v; }); } if (id === 'perfil') el.classList.toggle('li', !!(prof && prof.queen)); }
   function show(id) { const el = $('#' + id); el.hidden = false; paint(id); el.scrollTop = 0; if (id === 'rank') loadBoard(); if (id === 'amigos' || id === 'convite') loadSoc(); }
   async function loadBoard(force) {
@@ -190,6 +208,8 @@ const Social = (() => {
     if (off()) return;
     try { await news(); } catch (e) { if (!soc) { soc = 'erro'; paint('amigos'); soc = null; } else G.toast('Sem conexão', 1400); }
   }
+  let tot = null;
+  async function totais() { if (off() || !Online.on) return; try { await G.sync(); tot = await rpc('my_totals'); } catch (e) { tot = tot || 'erro'; } if (!$('#stats').hidden) paint('stats'); }
   async function openProf(t) {
     prof = null; show('perfil');
     if (!t && off()) { prof = localMe(); paint('perfil'); return; }
@@ -256,7 +276,7 @@ const Social = (() => {
     tab(k) { kind = k; paint('rank'); $('#rank .lista').scrollTop = 0; loadBoard(); },
     again() { data = {}; if (!$('#perfil').hidden) { $('#perfil').hidden = true; } if (!$('#rank').hidden) { paint('rank'); loadBoard(); } if (!$('#amigos').hidden) { paint('amigos'); loadSoc(); } },
     reon() { delete G.save().noSync; G.persist(); data = {}; soc = null; if (!$('#rank').hidden) show('rank'); if (!$('#amigos').hidden) show('amigos'); },
-    pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), perfil: t => openProf(t),
+    pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), stats: () => { show('stats'); totais(); }, perfil: t => openProf(t),
     nome: () => G.askName(() => { G.sync().then(() => { data = {}; loadBoard(true); }); paint('rank'); }),
     editar() { $('#prof').hidden = false; G.renderProf(); },
     pegar: () => act(pegar), pedir: () => act(pedir),
@@ -316,9 +336,9 @@ const Social = (() => {
     window.addEventListener('hashchange', readInvite);
   }
   return {
-    init, show, win, flush, news, add, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: t => openProf(t),
+    init, show, win, flush, news, add, stats: st, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: t => openProf(t),
     edited() { if (!$('#perfil').hidden) openProf(null); },
-    reset() { soc = null; socAt = 0; data = {}; prof = null; },
+    reset() { soc = null; socAt = 0; data = {}; prof = null; tot = null; },
     boot() { readInvite(); tryPrize(); },
     queen: () => rpc('test_queen').then(ok => { if (ok) { data = {}; return news(); } }).catch(() => {}),
     isOpen: () => OV.some(id => !$('#' + id).hidden),

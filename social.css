@@ -139,7 +139,7 @@
 .lj .pos { text-align:center;font-weight:900;font-size:calc(19*var(--u));margin-bottom:calc(8*var(--u)) }
 .lj .pos b { font-size:calc(34*var(--u));vertical-align:calc(-3*var(--u)) }
 #rank { z-index: 5; } #rank, #convite, #premio { overflow: hidden auto; } #rank .in { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
-#amigos { z-index: 18; } #perfil { z-index: 19; } #pontos, #convite, #conq { z-index: 20; } #premio { z-index: 21; } #prof { z-index: 21; }
+#amigos { z-index: 18; } #perfil { z-index: 19; } #pontos, #convite, #conq { z-index: 20; } #premio { z-index: 21; } #stats { z-index: 20; } #prof { z-index: 21; }
 #premio { background: radial-gradient(circle at 50% 36%, #ff9a3d, #b23a1c 55%, #4a1410); } #premio .in, #convite .in { min-height: 100%; align-items: center; } #premio .in { justify-content: center; } #convite .bar { width: 100%; height: calc(24*var(--u)); margin: 0; }
 .lj .tabs { margin-bottom: calc(6*var(--u)); flex: none; } .lj .tabs button { flex: 1; padding: calc(7*var(--u)) calc(4*var(--u)); border-radius: calc(11*var(--u)); opacity: .85; display: flex; justify-content: center; align-items: center; gap: calc(4*var(--u)); font-weight: 900; text-align: center; } .lj .tabs button.on { opacity: 1; background: linear-gradient(#ffd14a, #f09412); color: #4a2408; }
 #rank .bar { gap: calc(6*var(--u)); } #rank .pods { margin-top: 0; padding-top: calc(4*var(--u)); } .lj .po button { display: block; width: 100%; text-align: center; } .lj .po .fa { display: grid; } .lj .po b { overflow: hidden; text-overflow: ellipsis; }
