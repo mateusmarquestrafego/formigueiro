@@ -432,6 +432,6 @@ const Loja = (() => {
     infLeft: () => isQueen() ? Infinity : Math.max(0, (G.save().infUntil || 0) - G.now()),
     wallet() { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },
     dots: () => ({ passe: pending(pass()).length > 0 || extras(pass()) > 0 || dailyReady(), baus: bausProntos() > 0, shop: giftLeft() > 0 && Hoje.faltaVideo() }),
-    leaf: LEAF, passeDias: dias, img: im, folha: n => it(LEAF, n),
+    bausProntos, leaf: LEAF, passeDias: dias, img: im, folha: n => it(LEAF, n),
   };
 })();

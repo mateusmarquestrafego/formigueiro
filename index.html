@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '114';
+      var V = '115';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,12 +20,12 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=114">
-  <link rel="stylesheet" href="loja.css?v=114">
-  <link rel="stylesheet" href="social.css?v=114">
-  <link rel="stylesheet" href="eventos.css?v=114">
-  <link rel="stylesheet" href="hoje.css?v=114">
-  <link rel="stylesheet" href="x1.css?v=114">
+  <link rel="stylesheet" href="style.css?v=115">
+  <link rel="stylesheet" href="loja.css?v=115">
+  <link rel="stylesheet" href="social.css?v=115">
+  <link rel="stylesheet" href="eventos.css?v=115">
+  <link rel="stylesheet" href="hoje.css?v=115">
+  <link rel="stylesheet" href="x1.css?v=115">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -49,21 +49,25 @@
       <button id="btnGear" class="round" title="Ajustes">⚙️</button>
     </div>
     <h1 class="logo"><span class="l1">Formi</span><span class="l2">gueiro</span><i class="logo-ant">🐜</i></h1>
-    <div class="hub-side left">
-      <button class="side" id="btnPasse"><span class="ic"><img src="arte/coroa.webp" alt=""><i class="dot" hidden></i><em class="falta"></em></span><span>Passe</span></button>
-      <button class="side" id="btnMissoes"><span class="ic">📜<i class="dot" hidden></i></span><span>Missões</span></button>
-      <button class="side" id="btnEventos"><span class="ic">🏁<i class="dot" hidden></i></span><span>Eventos</span></button>
-    </div>
-    <div class="hub-side right">
-      <button class="side" id="btnHoje"><span class="ic"><img src="arte/bau2.webp" alt=""><i class="dot" hidden></i></span><span>Baú do dia</span></button>
-      <button class="side" id="btnBaus"><span class="ic"><img src="arte/bau0.webp" alt=""><i class="dot" hidden></i></span><span>Baús</span></button>
-      <button class="side" id="btnCheckin"><span class="ic">📅<i class="dot" hidden></i></span><span>Check-in</span></button>
+    <div class="hub-row">
+      <button class="hb" id="btnPremios"><span class="ic"><img src="arte/bau2.webp" alt=""><i class="dot" hidden></i></span><b>Prêmios</b></button>
+      <button class="hb rainha" id="btnPasse"><span class="ic"><img src="arte/coroa.webp" alt=""><i class="dot" hidden></i></span><b>Passe</b><em class="falta"></em></button>
+      <button class="hb" id="btnAgenda"><span class="ic"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cA" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3dcb4"/></linearGradient><linearGradient id="cB" x2="0" y2="1"><stop stop-color="#ff8068"/><stop offset="1" stop-color="#d93a3f"/></linearGradient><linearGradient id="cC" x2="0" y2="1"><stop stop-color="#ffe36b"/><stop offset="1" stop-color="#f59a12"/></linearGradient></defs><rect x="6" y="13" width="52" height="47" rx="11" fill="#8a2c22"/><rect x="6" y="10" width="52" height="46" rx="11" fill="url(#cA)"/><path d="M6 25v-4a11 11 0 0 1 11-11h30a11 11 0 0 1 11 11v4z" fill="url(#cB)"/><path d="M12 15q3-3 8-3h24q5 0 8 3" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.500" stroke-linecap="round"/><g fill="#fff2d2" stroke="#8a2c22" stroke-width="2"><rect x="17" y="4" width="7" height="13" rx="3.500"/><rect x="40" y="4" width="7" height="13" rx="3.500"/></g><path d="M32 28l4 8.200 9 1.300-6.500 6.300 1.500 9L32 48.500l-8 4.300 1.500-9L19 37.500l9-1.300z" fill="url(#cC)" stroke="#b5650a" stroke-width="2" stroke-linejoin="round"/></svg><i class="dot" hidden></i></span><b>Eventos</b></button>
     </div>
     <div id="hubInfo"><span id="hubDiff" class="diff"></span><span id="hubX2" hidden><i class="coin"></i> Ouro em dobro</span></div>
     <div id="hubStreak" class="stk hub" hidden></div>
     <button id="btnPlay"><span id="btnPlayTxt">Fase 1</span></button>
     <button id="btnX1" aria-label="x1 ao vivo" hidden></button>
   </section>
+
+  <!-- menus da tela inicial: Prêmios e Eventos -->
+  <div id="hmenu" hidden><div class="shr-card"><button class="ck-close" aria-label="Fechar">✕</button><h2 id="hmT"></h2>
+      <button class="hm-i" id="btnMissoes" data-g="p"><span class="ic"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 12h34v40H14z" fill="#fff3d3" stroke="#a8702e" stroke-width="2.500"/><rect x="7" y="6" width="48" height="12" rx="6" fill="#f3cf8c" stroke="#a8702e" stroke-width="2.500"/><rect x="9" y="47" width="48" height="12" rx="6" fill="#f3cf8c" stroke="#a8702e" stroke-width="2.500"/><path d="M20 27l3 3 5-6M20 38l3 3 5-6" fill="none" stroke="#3fae3a" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 28h10M33 39h10" stroke="#a8702e" stroke-width="3" stroke-linecap="round"/></svg><i class="dot" hidden></i></span><span class="tx"><b>Missões</b><small></small></span><i class="seta">›</i></button>
+      <button class="hm-i" id="btnHoje" data-g="p"><span class="ic"><img src="arte/bau2.webp" alt=""><i class="dot" hidden></i></span><span class="tx"><b>Baú do dia</b><small></small></span><i class="seta">›</i></button>
+      <button class="hm-i" id="btnBaus" data-g="p"><span class="ic"><img src="arte/bau0.webp" alt=""><i class="dot" hidden></i></span><span class="tx"><b>Baús das fases</b><small></small></span><i class="seta">›</i></button>
+      <button class="hm-i" id="btnEventos" data-g="e"><span class="ic"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 6v53" stroke="#7a4a22" stroke-width="6" stroke-linecap="round"/><path d="M16 9q12-6 22 0t20 0v28q-10 6-20 0t-22 0z" fill="#fff" stroke="#3a2a20" stroke-width="2.500" stroke-linejoin="round"/><path d="M16 9q6-3 11-3v10q-5 0-11 3zM38 9q5 3 10 3v10q-5 0-10-3zM27 16q6 0 11 3v10q-5-3-11-3zM48 22q5 0 10-3v10q-5 3-10 3zM16 29q6-3 11-3v9q-5 0-11 2zM38 29q5 3 10 3v8q-5 0-10-3z" fill="#3a2a20"/></svg><i class="dot" hidden></i></span><span class="tx"><b>Eventos</b><small>Desafio do dia, corrida e mais</small></span><i class="seta">›</i></button>
+      <button class="hm-i" id="btnCheckin" data-g="e"><span class="ic"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="dA" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3dcb4"/></linearGradient><linearGradient id="dB" x2="0" y2="1"><stop stop-color="#ff8068"/><stop offset="1" stop-color="#d93a3f"/></linearGradient><linearGradient id="dC" x2="0" y2="1"><stop stop-color="#ffe36b"/><stop offset="1" stop-color="#f59a12"/></linearGradient></defs><rect x="6" y="13" width="52" height="47" rx="11" fill="#8a2c22"/><rect x="6" y="10" width="52" height="46" rx="11" fill="url(#dA)"/><path d="M6 25v-4a11 11 0 0 1 11-11h30a11 11 0 0 1 11 11v4z" fill="url(#dB)"/><path d="M12 15q3-3 8-3h24q5 0 8 3" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.500" stroke-linecap="round"/><g fill="#fff2d2" stroke="#8a2c22" stroke-width="2"><rect x="17" y="4" width="7" height="13" rx="3.500"/><rect x="40" y="4" width="7" height="13" rx="3.500"/></g><path d="M32 28l4 8.200 9 1.300-6.500 6.300 1.500 9L32 48.500l-8 4.300 1.500-9L19 37.500l9-1.300z" fill="url(#dC)" stroke="#b5650a" stroke-width="2" stroke-linejoin="round"/></svg><i class="dot" hidden></i></span><span class="tx"><b>Check-in</b><small></small></span><i class="seta">›</i></button>
+  </div></div>
 
   <!-- telas da barra de baixo -->
   <!-- loja, passes e baús das fases: montados por loja.js -->
@@ -247,22 +251,22 @@
     <div class="card"><h2></h2><div class="extra"></div><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=114"></script>
-  <script src="art.js?v=114"></script>
-  <script src="artgen.js?v=114"></script>
-  <script src="levels.js?v=114"></script>
-  <script src="fases.js?v=114"></script>
-  <script src="dia.js?v=114"></script>
-  <script src="x1mapas.js?v=114"></script>
-  <script src="ads.js?v=114"></script>
-  <script src="colony.js?v=114"></script>
-  <script src="online.js?v=114"></script>
-  <script src="conta.js?v=114"></script>
-  <script src="loja.js?v=114"></script>
-  <script src="social.js?v=114"></script>
-  <script src="eventos.js?v=114"></script>
-  <script src="hoje.js?v=114"></script>
-  <script src="x1.js?v=114"></script>
-  <script src="game.js?v=114"></script>
+  <script src="audio.js?v=115"></script>
+  <script src="art.js?v=115"></script>
+  <script src="artgen.js?v=115"></script>
+  <script src="levels.js?v=115"></script>
+  <script src="fases.js?v=115"></script>
+  <script src="dia.js?v=115"></script>
+  <script src="x1mapas.js?v=115"></script>
+  <script src="ads.js?v=115"></script>
+  <script src="colony.js?v=115"></script>
+  <script src="online.js?v=115"></script>
+  <script src="conta.js?v=115"></script>
+  <script src="loja.js?v=115"></script>
+  <script src="social.js?v=115"></script>
+  <script src="eventos.js?v=115"></script>
+  <script src="hoje.js?v=115"></script>
+  <script src="x1.js?v=115"></script>
+  <script src="game.js?v=115"></script>
 </body>
 </html>

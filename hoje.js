@@ -4,13 +4,14 @@
 //  >>> NÚMEROS AQUI EM CIMA <<<  Tudo zera à meia-noite de Brasília; a semana vai de segunda a domingo.
 // ============================================================
 const HOJE = {
-  tarefas: [                                     // [o que conta, imagem, texto, quanto]
+  tarefas: [                                     // [o que conta, imagem, texto, quanto] — a pessoa pega cada uma clicando
     ['ck', 'bau0', 'Pegar o check-in', 1],
     ['w', 'trofeu', 'Vencer 5 fases', 5],
     ['t', 'relogio', 'Jogar 30 minutos', 30],
     ['c', 'bau1', 'Tentar o desafio', 1],
     ['v', 'video', 'Assistir 5 vídeos', 5],
   ],
+  tarefa: 'moedas 20',                           // prêmio de cada tarefa ao clicar em Pegar
   bau: 'moedas 300 + gancho 1 + mel 5',
   semana: { baus: 5, premio: 'moedas 1000 + embaralhar 1 + vaga 1 + gancho 1 + mel 20' },
   tempo: [[1, 'moedas 5'], [5, 'moedas 15'], [15, 'moedas 30'], [30, 'moedas 60'], [60, 'moedas 150 + embaralhar 1']],     // minutos
@@ -27,19 +28,19 @@ const Hoje = (() => {
   const falta = () => { const m = Math.ceil((DAY - br3() % DAY) / 60000); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; };
   const min = q => Math.floor(q.t / 60);
 
-  // ---------- estado: hj = dia, sm = semana. Virou o dia ou a semana: o que ficou sem pegar é pago sozinho ----------
+  // ---------- estado: hj = dia, sm = semana. As tarefas e o baú do dia só valem clicando:
+  // virou o dia, o que não foi pego se perde. Tempo, vídeos e baú da semana ainda são pagos sozinhos na virada ----------
   function st() {
     const s = G.save(), d = dnum();
     if (!s.hj || s.hj.d !== d) {
       if (s.hj && !G.online()) return s.hj;                        // só vira com a hora conferida na internet
-      const q = s.hj, l = []; let abriu = false;
+      const q = s.hj, l = [];
       if (q) {
         HOJE.tempo.forEach((x, i) => { if (min(q) >= x[0] && !q.tg.includes(i)) l.push(x[1]); });
         HOJE.videos.forEach((x, i) => { if (q.v >= x[0] && !q.vg.includes(i)) l.push(x[1]); });
-        if (!q.b && feitas(q) === HOJE.tarefas.length) { l.push(HOJE.bau); semana(q.d).n++; abriu = true; }
       }
-      s.hj = { d, t: 0, v: 0, w: 0, c: 0, ck: 0, tg: [], vg: [], b: false };
-      paga(l, 'Prêmios de ontem'); if (abriu) Loja.leaves(LOJA.folhas.bauDia); G.persist();
+      s.hj = { d, t: 0, v: 0, w: 0, c: 0, ck: 0, tg: [], vg: [], k: [], b: false };
+      paga(l, 'Prêmios de ontem'); G.persist();
     }
     return s.hj;
   }
@@ -64,7 +65,9 @@ const Hoje = (() => {
     return q[k] || 0;
   }
   const feitas = q => HOJE.tarefas.filter(x => tem(q, x[0]) >= x[3]).length;
-  const podeBau = q => !q.b && feitas(q) === HOJE.tarefas.length, podeSem = m => !m.got && m.n >= HOJE.semana.baus;
+  const feita = (q, x) => tem(q, x[0]) >= x[3], pega = (q, x) => q.b || (q.k || []).includes(x[0]);
+  const pegas = q => HOJE.tarefas.filter(x => pega(q, x)).length, pK = q => HOJE.tarefas.some(x => feita(q, x) && !pega(q, x));
+  const podeBau = q => !q.b && pegas(q) === HOJE.tarefas.length, podeSem = m => !m.got && m.n >= HOJE.semana.baus;
   const pT = q => HOJE.tempo.some((x, i) => min(q) >= x[0] && !q.tg.includes(i)), pV = q => HOJE.videos.some((x, i) => q.v >= x[0] && !q.vg.includes(i));
 
   // ainda tem vídeo com prêmio para ver hoje? A bolinha marca o PRÊMIO, nunca o botão de assistir (regra do AdMob: botão neutro)
@@ -72,7 +75,7 @@ const Hoje = (() => {
 
   // ---------- o que o jogo avisa ----------
   function add(k) { const q = st(), a = feitas(q); q[k] = (q[k] || 0) + 1; aviso(q, a); }
-  function aviso(q, a) { if (!q.b && a < HOJE.tarefas.length && feitas(q) === HOJE.tarefas.length) G.note(im('bau2'), 'Baú do dia', 'Pronto para abrir!'); }
+  function aviso(q, a) { if (!q.b && feitas(q) > a) G.note(im('bau2'), 'Baú do dia', 'Tarefa feita: pegue seu prêmio!'); }
   function video() {
     const q = st(), a = feitas(q); q.v++; aviso(q, a);
     if (HOJE.videos.some(x => x[0] === q.v)) G.note(im('video'), 'Vídeos do dia', 'Prêmio liberado!');
@@ -96,10 +99,10 @@ const Hoje = (() => {
   };
   const R = {
     hoje() {
-      const q = st(), m = semana(), n = feitas(q), N = HOJE.tarefas.length, B = HOJE.semana.baus;
+      const q = st(), m = semana(), n = pegas(q), N = HOJE.tarefas.length, B = HOJE.semana.baus;
       return `<div class="in">${bar('Baú do dia')}<div class="top9${podeBau(q) ? ' pr' : ''}"><i class="ray"></i>${im(q.b ? 'bau2a' : 'bau2', 'bg9')}<div class="its cl">${chips(HOJE.bau)}${Loja.folha(LOJA.folhas.bauDia)}</div></div>
       ${podeBau(q) ? '<button class="bt g l abr" data-a="bau">Abrir o Baú do dia</button>' : `<div class="big9">${br(n / N * 100, q.b ? 'Aberto! Amanhã tem outro' : `${n} de ${N} tarefas`)}</div>`}
-      ${HOJE.tarefas.map(([k, i, t, of]) => { const v = tem(q, k), d = v >= of; return `<div class="tk9${d ? ' d' : ''}">${im(i, 'ti')}<div class="fx"><b>${t}</b>${br(v / of * 100, `${Math.min(v, of)} de ${of}`)}</div>${d ? ck : `<button class="bt g s" data-a="go:${k}">${{ ck: 'Pegar', v: 'Ver', c: 'Ir' }[k] || 'Jogar'}</button>`}</div>`; }).join('')}
+      ${HOJE.tarefas.map(([k, i, t, of]) => { const v = tem(q, k), d = v >= of, g = pega(q, [k]); return `<div class="tk9${g ? ' d' : d ? ' pg' : ''}">${im(i, 'ti')}<div class="fx"><b>${t}</b>${g ? '' : `<span class="tp9">${chips(HOJE.tarefa)}</span>`}${br(v / of * 100, `${Math.min(v, of)} de ${of}`)}</div>${g ? ck : d ? `<button class="bt y s" data-a="tk:${k}">Pegar</button>` : `<button class="bt g s" data-a="go:${k}">${{ ck: 'Ir', v: 'Ver', c: 'Ir' }[k] || 'Jogar'}</button>`}</div>`; }).join('')}
       <div class="two dois"><button class="cd ro" data-a="ir:tempo">${im('relogio', 'ti')}<b>Prêmios por tempo</b><i class="dot"${pT(q) ? '' : ' hidden'}></i></button><button class="cd ro" data-a="ir:videos">${im('video', 'ti')}<b>Prêmios por vídeo</b><i class="dot"${pV(q) || faltaV(q) ? '' : ' hidden'}></i></button></div>
       <div class="sem"><div class="fx"><b>Baú da semana</b><small>${m.got ? 'Aberto! Segunda tem outro' : `Abra ${B} baús do dia`}</small><div class="bols">${Array.from({ length: B }, (_, i) => `<i class="${i < m.n ? 'on' : ''}">${i < m.n ? '✓' : ''}</i>`).join('')}</div><div class="its cl sm">${chips(HOJE.semana.premio)}</div></div><div class="sb9">${im(m.got ? 'bau3a' : 'bau3')}${podeSem(m) ? '<button class="bt g s" data-a="sem">Abrir</button>' : ''}</div></div></div>`;
     },
@@ -137,13 +140,14 @@ const Hoje = (() => {
     },
     pt: (i, el) => pegar(el, () => min(st()) >= HOJE.tempo[i][0] && !st().tg.includes(+i), () => st().tg.push(+i), HOJE.tempo[i][1]),
     pv: (i, el) => pegar(el, () => st().v >= HOJE.videos[i][0] && !st().vg.includes(+i), () => st().vg.push(+i), HOJE.videos[i][1]),
+    tk: (k, el) => { const x = HOJE.tarefas.find(y => y[0] === k); return pegar(el, () => feita(st(), x) && !pega(st(), x), () => { const q = st(); (q.k = q.k || []).push(k); }, HOJE.tarefa); },
     bau: (_, el) => pegar(el, () => podeBau(st()), () => { st().b = true; semana().n++; Loja.leaves(LOJA.folhas.bauDia); }, HOJE.bau),
     sem: (_, el) => pegar(el, () => podeSem(semana()), () => { semana().got = true; }, HOJE.semana.premio),
     ver: (_, el) => Loja.giftVideo(el, repaint).then(repaint),
   };
   function init(api) {
     G = api;
-    [HOJE.bau, HOJE.semana.premio, ...HOJE.tempo.map(x => x[1]), ...HOJE.videos.map(x => x[1])].forEach(Loja.parse);      // erro de digitação aparece logo
+    [HOJE.tarefa, HOJE.bau, HOJE.semana.premio, ...HOJE.tempo.map(x => x[1]), ...HOJE.videos.map(x => x[1])].forEach(Loja.parse);      // erro de digitação aparece logo
     OV.forEach(id => $('#' + id).addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, x] = b.dataset.a.split(':'); G.sfx('tap'); ACT[a](x, b); }));
     setInterval(() => { if (!document.hidden && isOpen()) { const t = falta(); OV.forEach(id => { const f = $('#' + id + ' [data-f]'); if (f) f.textContent = t; }); } }, 20000);
   }
@@ -152,7 +156,8 @@ const Hoje = (() => {
     init, add, video, tempo, isOpen, show, closeAll,
     async start() { if (await G.needOnline()) show('hoje'); },
     tick() { if (G.online()) { st(); semana(); } },
-    dot() { if (!G.online()) return false; const q = st(), m = semana(); return podeBau(q) || podeSem(m) || pT(q) || pV(q) || faltaV(q); },
+    dot() { if (!G.online()) return false; const q = st(), m = semana(); return podeBau(q) || pK(q) || podeSem(m) || pT(q) || pV(q) || faltaV(q); },
+    resumo() { const q = st(); return q.b ? 'Aberto! Amanhã tem outro' : podeBau(q) ? 'Pronto para abrir!' : pK(q) ? 'Tem prêmio para pegar!' : `${pegas(q)} de ${HOJE.tarefas.length} tarefas`; },
     faltaVideo: () => G.online() && faltaV(st()),
     wallet: () => (isOpen() ? $('#hubCoins') : null),
   };

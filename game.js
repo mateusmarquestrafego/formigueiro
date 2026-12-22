@@ -1251,6 +1251,9 @@
     L.bx = (CW - L.bw) / 2; L.by = top + Math.max(0, (bottom - top - L.bh) / 2);
     // tabuleiro alinhado ao pixel da tela (posição quebrada deixa os cubos borrados)
     L.bx = Math.round(L.bx * DPR) / DPR; L.by = Math.round(L.by * DPR) / DPR;
+    // o pano tem sempre o mesmo formato, seja o mapa alto, largo ou pequeno; o mapa fica no meio
+    L.pw = Math.round(Math.max(L.bw, Math.min(CW - 10, 520))); L.ph = Math.round(Math.max(L.bh, Math.min(bottom - top, L.pw * 1.15)));
+    L.px = Math.round((CW - L.pw) / 2); L.py = Math.round(Math.max(top, L.by + L.bh / 2 - L.ph / 2));
     if (S) S.boardDirty = true;
     woodCv = null; clothCv = null;
     L.qClip = L.qy + L.visible * (L.boxH + 6) + L.boxH * 0.5;
@@ -1541,25 +1544,47 @@
     }
   }
 
-  // ---- toalha xadrez do tabuleiro (gerada uma vez por tamanho) ----
-  // Toalha e cubos são desenhados DIRETO na tela a cada quadro (como as formigas).
-  // Copiar uma imagem pronta para a tela deixava tudo borrado no iPhone.
+  // ---- pano de piquenique (desenhado DIRETO na tela a cada quadro; copiar imagem pronta borrava no iPhone) ----
   let clothCv = null;   // (não usado mais; mantido para o reset do layout)
-  function paintCloth(X, Y) {
-    const bw = L.bw, bh = L.bh, cs = L.cs, c = ctx;
-    const R = cs * 0.6;
-    c.save();
-    c.beginPath(); c.moveTo(X + R, Y); c.arcTo(X + bw, Y, X + bw, Y + bh, R); c.arcTo(X + bw, Y + bh, X, Y + bh, R); c.arcTo(X, Y + bh, X, Y, R); c.arcTo(X, Y, X + bw, Y, R); c.closePath();
-    c.save(); c.clip();
-    c.fillStyle = '#f5f2e6'; c.fillRect(X, Y, bw, bh);
-    const sq = Math.max(16, cs * 3);
-    c.fillStyle = 'rgba(140,175,125,.12)';
-    for (let x = 0; x < bw; x += sq * 2) c.fillRect(X + x, Y, Math.min(sq, bw - x), bh);
-    for (let y = 0; y < bh; y += sq * 2) c.fillRect(X, Y + y, bw, Math.min(sq, bh - y));
+  const cloths = new Map();   // contornos e luzes montados uma vez por tamanho
+  function clothParts(X, Y, w, h) {
+    const key = [X, Y, w, h].join('|'); let k = cloths.get(key); if (k) return k;
+    if (cloths.size > 4) cloths.clear();
+    // beirada: pontas para fora, lados um pouco para dentro e uma ondinha, como tecido solto na mesa
+    const R = 13, pts = [], sag = (t, f) => 3.2 * Math.sin(Math.PI * t) + 0.9 * Math.sin(t * f), N = 26;
+    for (let i = 0; i <= N; i++) { const t = i / N; pts.push([X + R + (w - 2 * R) * t, Y + sag(t, 23)]); }
+    for (let i = 0; i <= N; i++) { const t = i / N; pts.push([X + w - sag(t, 19), Y + R + (h - 2 * R) * t]); }
+    for (let i = 0; i <= N; i++) { const t = i / N; pts.push([X + w - R - (w - 2 * R) * t, Y + h - sag(t, 21)]); }
+    for (let i = 0; i <= N; i++) { const t = i / N; pts.push([X + sag(t, 25), Y + h - R - (h - 2 * R) * t]); }
+    const cor = { [N]: [X + w, Y], [2 * N + 1]: [X + w, Y + h], [3 * N + 2]: [X, Y + h], [4 * N + 3]: [X, Y] };
+    const edge = d => { const p = new Path2D(), q = ([x, y]) => [X + w / 2 + (x - X - w / 2) * (1 - 2 * d / w), Y + h / 2 + (y - Y - h / 2) * (1 - 2 * d / h)];
+      p.moveTo(...q(pts[0])); pts.forEach((a, i) => { p.lineTo(...q(a)); if (cor[i]) p.quadraticCurveTo(...q(cor[i]), ...q(pts[(i + 1) % pts.length])); }); p.closePath(); return p; };
+    // xadrez centrado: faixas nos dois sentidos; onde cruzam fica mais forte, como no tecido
+    const nx = Math.max(3, Math.round(w / 21) | 1), sx = w / nx, ny = Math.max(3, Math.round(h / sx) | 1), sy = h / ny, vert = new Path2D(), hor = new Path2D(), fio = new Path2D();
+    for (let i = 0; i < nx; i += 2) vert.rect(X + i * sx, Y, sx, h);
+    for (let i = 0; i < ny; i += 2) hor.rect(X, Y + i * sy, w, sy);
+    for (let y = Y + 1.5; y < Y + h; y += 3) { fio.moveTo(X, y); fio.lineTo(X + w, y); }
+    // vincos de dobra (claro de um lado, escuro do outro) e luz geral
+    const vinco = (x0, y0, x1, y1) => { const q = ctx.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, 'rgba(90,40,30,0)'); q.addColorStop(.46, 'rgba(90,40,30,.13)'); q.addColorStop(.5, 'rgba(255,255,255,.55)'); q.addColorStop(.6, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); return q; };
+    const F = [];
+    for (const f of [1 / 3, 2 / 3]) F.push([vinco(X + w * f - 16, 0, X + w * f + 16, 0), X + w * f - 16, Y, 32, h]);
+    F.push([vinco(0, Y + h / 2 - 16, 0, Y + h / 2 + 16), X, Y + h / 2 - 16, w, 32]);
+    const luz = ctx.createLinearGradient(X, Y, X + w, Y + h); luz.addColorStop(0, 'rgba(255,255,255,.35)'); luz.addColorStop(.5, 'rgba(255,255,255,0)'); luz.addColorStop(1, 'rgba(90,40,30,.12)');
+    k = { fora: edge(0), costura: edge(5), dentro: edge(10), vert, hor, fio, F, luz }; cloths.set(key, k); return k;
+  }
+  function drawCloth(X, Y, w, h) {
+    const k = clothParts(X, Y, w, h), c = ctx;
+    c.save(); c.translate(1, 3); c.fillStyle = 'rgba(60,30,10,.22)'; c.fill(k.fora); c.translate(2, 5); c.fillStyle = 'rgba(60,30,10,.14)'; c.fill(k.fora); c.restore();
+    c.save(); c.clip(k.fora);
+    c.fillStyle = '#fffaf0'; c.fillRect(X, Y, w, h);
+    c.fillStyle = 'rgba(222,84,84,.15)'; c.fill(k.vert); c.fill(k.hor);
+    c.strokeStyle = 'rgba(120,60,40,.05)'; c.lineWidth = 1; c.stroke(k.fio);
+    for (const [q, x, y, a, b] of k.F) { c.fillStyle = q; c.fillRect(x, y, a, b); }
+    c.strokeStyle = '#dd5b5b'; c.lineWidth = 20; c.stroke(k.fora);            // barra (metade fica fora do recorte)
+    c.strokeStyle = 'rgba(120,30,30,.22)'; c.lineWidth = 1.5; c.stroke(k.dentro);
+    c.fillStyle = k.luz; c.fillRect(X, Y, w, h);
     c.restore();
-    c.strokeStyle = 'rgba(90,120,80,.45)'; c.lineWidth = 1.2; c.setLineDash([4, 3]);
-    c.beginPath(); c.moveTo(X + R + 3, Y + 3); c.arcTo(X + bw - 3, Y + 3, X + bw - 3, Y + bh - 3, R); c.arcTo(X + bw - 3, Y + bh - 3, X + 3, Y + bh - 3, R); c.arcTo(X + 3, Y + bh - 3, X + 3, Y + 3, R); c.arcTo(X + 3, Y + 3, X + bw - 3, Y + 3, R); c.stroke();
-    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.3; c.setLineDash([5, 4]); c.stroke(k.costura); c.setLineDash([]);
   }
 
   // ---- cubos do pano (direto na tela; rowFn opcional desloca/esmaece cada fileira) ----
@@ -1636,9 +1661,7 @@
     if (screen !== 'game' || !S) { drawHub(); drawConfetti(); return; }
     const { cs, bx, by, bw, bh } = L;
 
-    // toalha xadrez (verde-sálvia) com sombra e borda costurada
-    ctx.fillStyle = 'rgba(60,30,10,.28)'; rr(bx + 3, by + 6, bw, bh, cs * 0.6); ctx.fill();
-    paintCloth(bx, by);
+    drawCloth(L.px, L.py, L.pw, L.ph);
 
     // cubos (direto na tela, alinhados ao pixel)
     if (S.intro != null && S.intro < INTRO_T) drawBoardIntro();
@@ -1657,8 +1680,9 @@
 
     // progresso
     const prog = S.total ? 1 - S.remaining / S.total : 1;
-    rr(bx, by + bh + 6, bw, 6, 3); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fill();
-    rr(bx, by + bh + 6, Math.max(6, bw * prog), 6, 3); ctx.fillStyle = '#5ccf6a'; ctx.fill();
+    const pbx = L.px + 8, pbw = L.pw - 16, pby = L.py + L.ph + 8;
+    rr(pbx, pby, pbw, 6, 3); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fill();
+    rr(pbx, pby, Math.max(6, pbw * prog), 6, 3); ctx.fillStyle = '#5ccf6a'; ctx.fill();
 
     // vagas
     const shx = S.shake > 0 ? Math.sin(S.t * 70) * 5 * (S.shake / 0.35) : 0;
@@ -1914,7 +1938,7 @@
   }
   function setGameUi(on) {
     $('#hud').hidden = !on; $('#boosters').hidden = !on;
-    $('#hub').hidden = on; $('#tabbar').hidden = on;
+    $('#hub').hidden = on; $('#tabbar').hidden = on; $('#hmenu').hidden = true;
     if (on) { Social.closeAll(); Eventos.closeAll(); X1.closeAll(); $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
     if (!on) $('#hook').hidden = true;
     $('#winCard').hidden = true;
@@ -2003,17 +2027,17 @@
     const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const W = rows[0].length, H = rows.length;
     // com a barra da sequência acima do botão, a plaquinha sobe para não ficar por baixo dela
-    const top = 132, bottom = CH - ((save.streak || 0) >= 1 ? 272 : 216), side = CW < 560 ? 88 : (CW - 400) / 2;
-    const pw = Math.max(120, CW - side * 2), ph = Math.max(120, bottom - top);
-    const cs = Math.max(3, Math.min(12, Math.floor(Math.min((pw - 24) / W, (ph - 24) / H))));
-    const pad = Math.round(Math.max(8, cs * 1.4)), w = W * cs + pad * 2, h = H * cs + pad * 2;
+    const top = Math.round($('.hub-row').getBoundingClientRect().bottom) + 30, bottom = CH - ((save.streak || 0) >= 1 ? 280 : 222);
+    // moldura sempre quadrada, do mesmo tamanho em toda fase; o desenho fica no meio
+    const w = Math.round(Math.max(120, Math.min(CW - 72, 330, bottom - top))), h = w, pad = 12;
+    const cs = Math.max(2, Math.min(14, Math.floor(Math.min((w - pad * 2) / W, (h - pad * 2) / H) * DPR) / DPR));
     // A plaquinha é desenhada direto na tela a cada quadro (como as formigas), sem imagem
     // pronta no meio: no iPhone a cópia da imagem pronta saía borrada.
     const cols = new Set();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rows[y][x] !== '.') cols.add(cfg.pal[rows[y][x]]);
     hub.pal = cfg.pal; hub.cv = true; hub.rows = rows; hub.W = W; hub.H = H; hub.cs = cs; hub.pad = pad;
     hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level; hub.dpr = DPR;
-    hub.rect = { x: Math.round((CW - w) / 2), y: Math.round(top + (ph - h) / 2), w, h };
+    hub.rect = { x: Math.round((CW - w) / 2), y: Math.round(top + Math.max(0, bottom - top - h) / 2), w, h };
     const pal = [...cols];
     hub.ants = Array.from({ length: 6 }, (_, i) => ({ u0: i / 6 + Math.random() * 0.05, col: pal[Math.floor(Math.random() * pal.length)] || '#e5484d' }));
     // etiqueta de dificuldade e tamanho
@@ -2025,10 +2049,10 @@
   }
   // plaquinha rosa com xadrez e o desenho da fase, em coordenadas da tela (cubos alinhados ao pixel)
   function paintHubPlate(X, Y) {
-    const { w, h, cs, pad, rows, W, H } = hub, R = Math.min(18, pad * 1.4);
+    const { w, h, cs, rows, W, H } = hub, R = 16, snap = v => Math.round(v * DPR) / DPR, ox = snap(X + (w - W * cs) / 2), oy = snap(Y + (h - H * cs) / 2);
     ctx.fillStyle = '#f6e7e2'; rr(X, Y, w, h, R); ctx.fill();
     ctx.save(); rr(X, Y, w, h, R); ctx.clip();
-    const sq = Math.max(10, cs * 3); ctx.fillStyle = 'rgba(229,140,150,.16)';
+    const sq = w / 13; ctx.fillStyle = 'rgba(229,140,150,.16)';
     for (let x = 0; x < w; x += sq * 2) ctx.fillRect(X + x, Y, sq, h);
     for (let y = 0; y < h; y += sq * 2) ctx.fillRect(X, Y + y, w, sq);
     ctx.restore();
@@ -2039,7 +2063,7 @@
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const ch = rows[y][x]; if (ch === '.') continue;
         let a = byCol.get(ch); if (!a) byCol.set(ch, a = []);
-        a.push(X + pad + x * cs, Y + pad + y * cs);
+        a.push(ox + x * cs, oy + y * cs);
       }
       hub.paths = { key, list: [...byCol].map(([ch, xy]) => cubePaths(xy, cs, hub.pal[ch] || COLORS[ch])) };
     }
@@ -2321,7 +2345,7 @@
   // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
   function maybeAutoCheckin() {
     if (screen !== 'hub' || !ckCanClaim() || !save.tutorialDone) return;
-    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) return;
+    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || document.querySelector('.ad-mock')) return;
     openCheckin(true);
   }
   $('#btnCheckin').addEventListener('click', () => openCheckin(false));
@@ -2698,7 +2722,7 @@
   // convite: na fase 11 e depois a cada 15 fases; nunca por cima de outra janela
   function maybeAskGoogle() {
     if (!Online.on || Online.logged || save.level < 11 || save.level < (save.noGoogle || 0)) return;
-    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
+    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
     save.noGoogle = save.level + 15; persist(); Conta.open();
   }
   // ---- perfil ----
@@ -3088,7 +3112,7 @@
     const curto = n => n >= 100000 ? Math.floor(n / 1000) + ' mil' : n.toLocaleString('pt-BR');
     const coinsHtml = '<i class="coin"></i>' + curto(save.coins - coinHold);
     // vidas: 5 corações (os que faltam ficam apagados) e o tempo da próxima ao lado
-    const livesHtml = Loja.infLives() ? `<span class="lvinf">${Loja.img('vida')}∞${Loja.isQueen() ? '' : ' ' + fmtLong(Loja.infLeft())}</span>` : Array.from({ length: MAX_LIVES }, (_, i) => `<i class="hrt${i < save.lives ? '' : ' off'}">❤️</i>`).join('') +
+    const livesHtml = Loja.infLives() ? `<span class="lvinf">${Loja.img('vida')}∞${Loja.isQueen() ? '' : ' ' + fmtLong(Loja.infLeft())}</span>` : `<span class="lvn">${Loja.img('vida')}<b>${save.lives}</b></span>` + (save.lives >= MAX_LIVES ? '<span class="lt">Cheio</span>' : '') +
       (save.lives < MAX_LIVES && save.livesAt ? `<span class="lt">${fmtTime(save.livesAt - Date.now())}</span>` : '');
     $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml; $('#hubMel').innerHTML = Loja.img('mel') + curto(save.mel || 0);
     document.querySelectorAll('.lj [data-m] b').forEach(b => { b.textContent = (save.mel || 0).toLocaleString('pt-BR'); });
@@ -3105,6 +3129,7 @@
     $('#btnPerfil .dot').hidden = !sd.perfil; const cor = String(save.color || 0), pav = $('#btnPerfil .av'); if (pav.dataset.c !== cor) { pav.dataset.c = cor; pav.innerHTML = Colony.face(+cor); }
     const pd = Loja.passeDias(), pf = $('#btnPasse .falta'); pf.textContent = pd === 1 ? '1 dia' : pd + ' dias'; pf.classList.toggle('ja', pd <= 3);
     $('#btnPasse .dot').hidden = !ld.passe; $('#btnBaus .dot').hidden = !ld.baus; $('#tabbar [data-tab="shop"] .dot').hidden = !ld.shop;
+    for (const [b, g] of [['#btnPremios', 'p'], ['#btnAgenda', 'e']]) $(b + ' .dot').hidden = ![...document.querySelectorAll(`#hmenu [data-g="${g}"] .dot`)].some(d => !d.hidden);
     document.querySelectorAll('.lj [data-c] b').forEach(b => { b.textContent = (save.coins - coinHold).toLocaleString('pt-BR'); });
     const sk = save.streak || 0;
     if (sk !== hubStreakShown) { if ((sk >= 1) !== (hubStreakShown >= 1)) hub.cv = null; hubStreakShown = sk; const el = $('#hubStreak'); el.hidden = sk < 1; if (sk >= 1) paintStreak(el, sk, false, true); }
@@ -3180,6 +3205,18 @@
     sync: syncNow, soon: syncSoon, shown: () => save.coins - coinHold, copy: t => navigator.clipboard.writeText(t), play: () => playLevel(save.level), state: () => S, shuffle: () => doShuffle(true),
     startX1(m) { hideModal(); curCh = curDay = null; curX1 = m; screen = 'game'; setGameUi2(); startLevel(m.l); S.paused = true; }, restartX1: m => { curX1 = m; startLevel(m.l); },
     hubX1: fn => fade(() => { showHubNow(); fn(); }) });
+  // menus da tela inicial: Prêmios e Eventos juntam os botões; ao escolher um, o menu fecha
+  function openHubMenu(m) {
+    sfx('tap'); refreshHud(); const ms = msState(), n = Loja.bausProntos(), c = LOJA.baus.cada, t = ckToday();
+    $('#btnMissoes small').textContent = msCanClaim() ? 'Tem prêmio para pegar!' : `${ms.m.filter(x => x.got).length} de ${ms.m.length} pegas`;
+    $('#btnHoje small').textContent = Hoje.resumo();
+    $('#btnBaus small').textContent = n > 0 ? (n === 1 ? '1 baú para abrir!' : n + ' baús para abrir!') : 'Próximo: vença a fase ' + (Math.floor((save.level - 1) / c) + 1) * c;
+    $('#btnCheckin small').textContent = ckState().got.includes(t.day) ? 'Prêmio de hoje já pego ✓' : 'Pegue o prêmio de hoje!';
+    $('#hmT').textContent = m === 'p' ? 'Prêmios' : 'Eventos'; document.querySelectorAll('#hmenu [data-g]').forEach(e => { e.hidden = e.dataset.g !== m; });
+    $('#hmenu').hidden = false;
+  }
+  $('#btnPremios').addEventListener('click', () => openHubMenu('p')); $('#btnAgenda').addEventListener('click', () => openHubMenu('e'));
+  $('#hmenu').addEventListener('click', e => { if (e.target.id === 'hmenu' || e.target.closest('.hm-i, .ck-close')) $('#hmenu').hidden = true; });
   $('#btnHoje').addEventListener('click', () => Hoje.start());
   $('#hubMel').addEventListener('click', () => { sfx('tap'); setTab('shop'); Loja.show('shop', 'm'); });
   $('#btnEventos').addEventListener('click', () => Eventos.start('evts'));
