@@ -195,10 +195,10 @@
     S.ch = curCh && curCh.n === n ? curCh : null;
     S.dd = !S.ch && curDay && curDay.n === n ? curDay : null;      // desafio do dia (eventos.js)
     S.x1 = curX1 && curX1.l === n ? curX1 : null;      // x1 ao vivo (x1.js)
-    if (S.ch || S.x1) S.maxSlots = S.slots.length;      // desafio: sem vaga extra
-    S.queen = !S.ch && !S.x1 && !noQueen && Loja.queenSlot() && S.slots.length < MAX_SLOTS;      // Passe Rainha: começa com +1 vaga
+    if (S.ch || S.x1 || S.dd) S.maxSlots = S.slots.length;      // desafio: sem vaga extra
+    S.queen = !S.ch && !S.x1 && !S.dd && !noQueen && Loja.queenSlot() && S.slots.length < MAX_SLOTS;      // Passe Rainha: começa com +1 vaga
     if (S.queen) { S.slots.push(null); S.maxSlots = Math.min(MAX_SLOTS, S.maxSlots + 1); }
-    document.body.classList.toggle('desafio', !!S.ch); document.body.classList.toggle('emx1p', !!S.x1); $('#x1hud').hidden = $('#x1pe').hidden = !S.x1;
+    document.body.classList.toggle('desafio', !!S.ch); document.body.classList.toggle('dodia', !!S.dd); document.body.classList.toggle('emx1p', !!S.x1); $('#x1hud').hidden = $('#x1pe').hidden = !S.x1;
     S.grid0 = grid.slice();          // desenho completo (reaparece na vitória)
     S.intro = 0;                     // animação de entrada (fileiras de cubos caindo no pano)
     hideModal(); setMode(null); layout(); refreshHud();
@@ -908,7 +908,7 @@
 
   // ================= BOOSTERS =================
   function useBooster(kind) {
-    if (!S || S.state !== 'play' || S.ch || S.x1) return;
+    if (!S || S.state !== 'play' || S.ch || S.x1 || S.dd) return;
     if (powerLocked(kind)) { sfx('err'); toast(BOOSTER_NAMES[kind] + ': libera na fase ' + POWER_AT[kind] + ' 🔒', 1400); return; }
     closeTut();
     if (S.mode === kind) { setMode(null); return; }
@@ -1218,7 +1218,10 @@
     DPR = Math.min(window.devicePixelRatio || 1, 3);
     CW = window.innerWidth; CH = window.innerHeight;
     cvs.width = Math.round(CW * DPR); cvs.height = Math.round(CH * DPR);
-    cvs.style.width = CW + 'px'; cvs.style.height = CH + 'px';
+    // o iPhone às vezes exibe o canvas em 1x (borrado), mesmo desenhado em 3x. Por isso ele tem na página
+    // o tamanho real em pixels e é reduzido por transform: em 1x já sobra resolução.
+    cvs.style.width = cvs.width + 'px'; cvs.style.height = cvs.height + 'px';
+    cvs.style.transformOrigin = '0 0'; cvs.style.transform = `scale(${CW / cvs.width}, ${CH / cvs.height})`;
     if (!S) return;
     // medidas de hoje (servem de base para vagas e fila ficarem do mesmo tamanho)
     const avail0 = Math.max(300, CH - 64 - 96);
@@ -1237,7 +1240,8 @@
     L.visible = 3;
     L.qy = Math.round(barT - (L.visible * (L.boxH + 6) + L.boxH * 0.5) - 2);
     // vagas logo acima da fila
-    L.ss = Math.floor(Math.min((vw - 16) / Math.min(S.maxSlots, S.slots.length + 1) - 7, avail0 * 0.13 - 6, 76));
+    // sempre do tamanho de 6 vagas: com poucas vagas elas não esticam
+    L.ss = Math.floor(Math.min((vw - 16) / Math.max(6, Math.min(S.maxSlots, S.slots.length + 1)) - 7, avail0 * 0.13 - 6, 76));
     L.slotY = L.qy - 12 - L.ss;
     // pano: ocupa todo o espaço entre o topo e as vagas (barrinha de progresso embaixo)
     const top = hudB + 10, bottom = L.slotY - 20;
@@ -1938,7 +1942,7 @@
     });
   }
   function showHubNow() {
-    screen = 'hub'; S = null; curCh = curDay = curX1 = null; document.body.classList.remove('emx1p'); $('#x1hud').hidden = $('#x1pe').hidden = true; document.body.classList.remove('desafio'); hideModal(); setMode(null);
+    screen = 'hub'; S = null; curCh = curDay = curX1 = null; document.body.classList.remove('emx1p'); $('#x1hud').hidden = $('#x1pe').hidden = true; document.body.classList.remove('desafio', 'dodia'); hideModal(); setMode(null);
     setGameUi(false); setTab('hub');
     hub.cv = null; hub.popAt = hub.t;
     if (save.midLevel) { save.midLevel = false; persist(); }
@@ -2275,17 +2279,15 @@
     // mel de quem não falta nenhum dia
     const run = ckRun(st.got.includes(t.day) ? t.day : t.day - 1), left = t.days - t.day + (st.got.includes(t.day) ? 0 : 1), mi = needs.findIndex((nd, i) => !(st.mel || [])[i] && run + left >= nd);
     $('#ckSeq').innerHTML = `${Loja.img('mel')}<span>${mi < 0 ? `<b>${run} ${run === 1 ? 'dia seguido' : 'dias seguidos'}</b>` : `<b>${run} de ${needs[mi]} dias sem faltar</b><small>Prêmio: ${CK_MEL[mi]} de mel. Dia recuperado não conta.</small>`}</span>`;
-    // semana de domingo a sábado que contém hoje (dias fora do mês ficam em branco)
-    const start = t.day - (t.first + t.day - 1) % 7;
+    // o mês inteiro, rolando para o lado (openCheckin centraliza o dia de hoje)
     let h = '';
-    for (let d = start; d < start + 7; d++) {
-      if (d < 1 || d > t.days) { h += '<div class="ck-day out"></div>'; continue; }
+    for (let d = 1; d <= t.days; d++) {
       const rw = ckDayReward(t, d), dow = (t.first + d - 1) % 7;
       const ic = rw.coins ? `<i class="coin"></i><span class="v">${rw.coins}</span>` : boosterSvg(rw.b);
       const cls = st.got.includes(d) ? ' ok' : d < t.day ? ' miss' + (ckOnline ? ' can' : '') : d === t.day ? ' today' : '';
-      h += `<div class="ck-day${cls}" data-d="${d}"><span class="wd">${d === t.day ? 'HOJE' : CK_WD[dow]}</span><span class="rw">${ic}</span></div>`;
+      h += `<div class="ck-day${cls}" data-d="${d}"><span class="wd">${d === t.day ? 'HOJE' : CK_WD[dow]}</span><b class="nd">${d}</b><span class="rw">${ic}</span></div>`;
     }
-    $('#ckStrip').innerHTML = h;
+    const strip = $('#ckStrip'), sx = strip.scrollLeft; strip.innerHTML = h; strip.scrollLeft = sx;
     const missed = ckMissed();
     const rec = $('#ckRec');
     rec.hidden = !missed.length || !ckOnline;
@@ -2306,8 +2308,13 @@
     if (auto) { save.ck.auto = ckToday().day; persist(); }
     $('#ckTip').hidden = true;
     renderCk();
-    $('#ck').hidden = false;
+    $('#ck').hidden = false; ckGoTo(ckToday().day);
     if (!auto) syncTime();
+  }
+  // rola os dias até deixar o dia d no meio
+  function ckGoTo(d) {
+    const s = $('#ckStrip'), el = s.querySelector(`[data-d="${d}"]`);
+    if (el) s.scrollLeft = el.offsetLeft - (s.clientWidth - el.offsetWidth) / 2;
   }
   function closeCheckin() { if (ckBusy) return; $('#ck').hidden = true; $('#ckTip').hidden = true; }
   // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
@@ -2378,7 +2385,7 @@
     Social.add('ck'); st.got.push(d); st.got.sort((a, b) => a - b); Loja.leaves(LOJA.folhas.checkin);
     let mel = 0;
     if (hoje) { Hoje.add('ck'); const run = ckRun(d); st.mel = st.mel || []; ckNeeds(t.days).forEach((nd, i) => { if (run >= nd && !st.mel[i]) { st.mel[i] = true; mel += CK_MEL[i]; } }); if (mel) toast(run + ' dias sem faltar: +' + mel + ' de mel!', 2600); }
-    ckBusy = true;
+    ckBusy = true; ckGoTo(d);
     const tile = document.querySelector(`.ck-day[data-d="${d}"]`);
     renderCk();
     const tile2 = document.querySelector(`.ck-day[data-d="${d}"]`);

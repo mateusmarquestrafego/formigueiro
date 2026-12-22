@@ -306,24 +306,26 @@ button.side .dot[hidden] { display: none; }
 .ck-tip .rw { display: flex; align-items: center; gap: 5px; background: #fff8e6; color: #5e3a1f; border-radius: 12px; padding: 5px 9px 5px 6px; font-weight: 900; font-size: 14px; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
 .ck-tip .rw svg { width: 24px; height: 24px; } .ck-tip .rw .coin { width: 20px; height: 20px; margin: 0; }
 @keyframes ckTipIn { from { transform: translateY(-6px) scale(.96); opacity: 0; } }
-.ck-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
-.ck-day { position: relative; height: 78px; border-radius: 12px; background: #fff; box-shadow: 0 3px 0 #e6d6b4; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 7px 0; }
+.ck-strip { position: relative; display: flex; gap: 7px; align-items: flex-end; margin: 0 -16px; padding: 10px 16px 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; -webkit-mask: linear-gradient(90deg, transparent, #000 26px calc(100% - 26px), transparent); mask: linear-gradient(90deg, transparent, #000 26px calc(100% - 26px), transparent); }
+.ck-strip::-webkit-scrollbar { display: none; }
+.ck-day { position: relative; flex: 0 0 50px; height: 90px; border-radius: 12px; background: #fff; box-shadow: 0 3px 0 #e6d6b4; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 7px 0; }
 .ck-day .wd { font-size: 10px; font-weight: 900; color: #b0946a; letter-spacing: .3px; }
 .ck-day .rw { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ck-day .coin { width: 22px; height: 22px; margin: 0; }
 .ck-day .v { font-size: 12px; font-weight: 900; color: #7a4f2a; }
 .ck-day svg { width: 30px; height: 30px; }
-.ck-day.out { visibility: hidden; }
+.ck-day .nd { font-size: 17px; font-weight: 900; line-height: 1; color: #7a4f2a; }
 .ck-day.ok { background: #e7f5e1; box-shadow: 0 3px 0 #c3e2b6; }
-.ck-day.ok .rw { visibility: hidden; }
-.ck-day.ok::after { content: '✓'; position: absolute; left: 0; right: 0; top: 26px; text-align: center; font-size: 26px; font-weight: 900; color: #46a758; }
+.ck-day.ok .rw { opacity: .45; }
+.ck-day.ok::after { content: '✓'; position: absolute; right: -3px; top: -7px; width: 20px; height: 20px; border-radius: 50%; background: #46a758; text-align: center; font-size: 13px; line-height: 20px; font-weight: 900; color: #fff; }
 .ck-day.ok.pop { animation: ckPop .45s cubic-bezier(.3,1.8,.5,1); }
 @keyframes ckPop { 0% { transform: scale(1.1); } 40% { transform: scale(1.3); } 100% { transform: none; } }
 .ck-day.miss { background: transparent; box-shadow: inset 0 0 0 2px #eadcbc; }
-.ck-day.miss .rw { visibility: hidden; }
+.ck-day.miss .rw { opacity: .5; }
+.ck-day.miss .nd { color: #b89a6c; }
 .ck-day.miss .wd { color: #d4c4a2; }
-.ck-day.miss.can::after { content: '📺'; position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 18px; opacity: .8; }
-.ck-day.today { height: 92px; background: #ffd54a; box-shadow: 0 4px 0 #d49b12; animation: ckGlow 1.2s ease-in-out infinite alternate; }
+.ck-day.miss.can::after { content: '📺'; position: absolute; right: -3px; top: -8px; font-size: 15px; }
+.ck-day.today { height: 102px; background: #ffd54a; box-shadow: 0 4px 0 #d49b12; animation: ckGlow 1.2s ease-in-out infinite alternate; }
 .ck-day.today .wd { color: #8a5a00; }
 .ck-day.today .v { color: #6b3d00; }
 @keyframes ckGlow { from { box-shadow: 0 4px 0 #d49b12, 0 0 0 0 rgba(255,200,40,0); } to { box-shadow: 0 4px 0 #d49b12, 0 0 16px 4px rgba(255,200,40,.8); } }
@@ -427,8 +429,8 @@ button.side .dot[hidden] { display: none; }
 #winCard button.or, #chal button.or { background: linear-gradient(#ffb63d, #ee8a12); box-shadow: 0 4px 0 #b86400; }
 #winCard .btns { gap: 11px; }
 body.desafio #btnSpeed, body.desafio #hud #coins { display: none; }
-body.desafio #boosters button { visibility: hidden; }
-body.desafio #boosters::after { content: 'Desafio: sem poderes'; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #ffe9c4; font-weight: 900; font-size: 15px; }
+body.desafio #boosters button, body.dodia #boosters button { visibility: hidden; }
+body.desafio #boosters::after, body.dodia #boosters::after { content: 'Desafio: sem poderes'; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #ffe9c4; font-weight: 900; font-size: 15px; }
 #chClock { position: fixed; z-index: 11; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: #fff8e6; color: #5e3a1f; font-weight: 900; font-size: 17px; border-radius: 99px; padding: 6px 16px; box-shadow: 0 3px 0 #d9c49a; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 #chClock[hidden] { display: none; } #chClock.late { background: #ffd9d6; color: #c0292f; }
 #chal { position: fixed; inset: 0; z-index: 31; display: flex; flex-direction: column; align-items: center; overflow: hidden; background: #2f1e10; padding: calc(24px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom)); }

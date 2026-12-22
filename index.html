@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '112';
+      var V = '113';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,12 +20,12 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=112">
-  <link rel="stylesheet" href="loja.css?v=112">
-  <link rel="stylesheet" href="social.css?v=112">
-  <link rel="stylesheet" href="eventos.css?v=112">
-  <link rel="stylesheet" href="hoje.css?v=112">
-  <link rel="stylesheet" href="x1.css?v=112">
+  <link rel="stylesheet" href="style.css?v=113">
+  <link rel="stylesheet" href="loja.css?v=113">
+  <link rel="stylesheet" href="social.css?v=113">
+  <link rel="stylesheet" href="eventos.css?v=113">
+  <link rel="stylesheet" href="hoje.css?v=113">
+  <link rel="stylesheet" href="x1.css?v=113">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -246,21 +246,21 @@
     <div class="card"><h2></h2><div class="extra"></div><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=112"></script>
-  <script src="art.js?v=112"></script>
-  <script src="artgen.js?v=112"></script>
-  <script src="levels.js?v=112"></script>
-  <script src="fases.js?v=112"></script>
-  <script src="dia.js?v=112"></script>
-  <script src="x1mapas.js?v=112"></script>
-  <script src="ads.js?v=112"></script>
-  <script src="colony.js?v=112"></script>
-  <script src="online.js?v=112"></script>
-  <script src="loja.js?v=112"></script>
-  <script src="social.js?v=112"></script>
-  <script src="eventos.js?v=112"></script>
-  <script src="hoje.js?v=112"></script>
-  <script src="x1.js?v=112"></script>
-  <script src="game.js?v=112"></script>
+  <script src="audio.js?v=113"></script>
+  <script src="art.js?v=113"></script>
+  <script src="artgen.js?v=113"></script>
+  <script src="levels.js?v=113"></script>
+  <script src="fases.js?v=113"></script>
+  <script src="dia.js?v=113"></script>
+  <script src="x1mapas.js?v=113"></script>
+  <script src="ads.js?v=113"></script>
+  <script src="colony.js?v=113"></script>
+  <script src="online.js?v=113"></script>
+  <script src="loja.js?v=113"></script>
+  <script src="social.js?v=113"></script>
+  <script src="eventos.js?v=113"></script>
+  <script src="hoje.js?v=113"></script>
+  <script src="x1.js?v=113"></script>
+  <script src="game.js?v=113"></script>
 </body>
 </html>
