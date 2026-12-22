@@ -133,3 +133,7 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 
 ## Cores bem diferentes
 - `distinctPalette` / `levelPalette` em levels.js: em cada fase, cores parecidas demais (a luz e a sombra automáticas criam tons vizinhos) são afastadas no espaço Lab até uma diferença mínima de `COLOR_MIN_DIST` = 38. Só muda o tom (`cfg.pal`); desenho, caixas e dificuldade continuam iguais. Usado na fase (`S.colors`), no hub e nas miniaturas da Coleção.
+
+## Telas de vitória e derrota
+- **Vitória (quadro):** tela cheia escura com raios girando; o desenho concluído aparece numa moldura de madeira com plaquinha do nome. Embaixo, cartão com o álbum da Coleção onde ele entrou (barra enche de X−1 para X), as moedas e os botões (dobrar com vídeo / continuar). As estrelas saíram.
+- **Derrota (quanto faltava):** cartão com anel que enche até a % já pintada e "Faltam (só) N blocos". Título "Faltou pouco!" a partir de 60%, senão "Travou!". Botões iguais aos de antes (continuar com vídeo, tentar de novo −1 ❤️, voltar ao início −1 ❤️).

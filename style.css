@@ -108,19 +108,39 @@ button.side:active .ic { transform: scale(.9); }
 .col-empty { text-align: center; color: #fff8e6; font-weight: 700; grid-column: 1 / -1; padding: 30px 10px; }
 
 /* ================= VITÓRIA ================= */
-#winCard { position: fixed; padding-top: 40px; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 31; width: min(88vw, 340px); background: #fff8e6; border-radius: 26px; padding: 44px 18px 18px; text-align: center; box-shadow: 0 14px 50px rgba(0,0,0,.4); animation: winIn .55s cubic-bezier(.3,1.5,.5,1); }
-#winCard .ribbon { position: absolute; left: -14px; right: -14px; top: -22px; padding: 12px 0; background: linear-gradient(#ff7a5c, #e5484d); color: #fff; font-size: 26px; font-weight: 900; border-radius: 14px; -webkit-text-stroke: 1px #9b1c2e; paint-order: stroke fill; box-shadow: 0 5px 0 #9b1c2e; }
-#winCard .stars { display: flex; justify-content: center; gap: 6px; margin: 6px 0 4px; }
-#winCard .stars i { font-style: normal; font-size: 46px; color: #ffd23a; -webkit-text-stroke: 2px #b07a06; opacity: 0; animation: starPop .45s cubic-bezier(.3,1.8,.5,1) forwards; }
-#winCard .stars i:nth-child(1) { animation-delay: .35s; } #winCard .stars i:nth-child(2) { animation-delay: .55s; font-size: 58px; margin-top: -10px; } #winCard .stars i:nth-child(3) { animation-delay: .75s; }
-#winCard .win-name { font-weight: 800; color: #8a7350; margin-bottom: 8px; }
-#winCard .win-coins { font-size: 30px; font-weight: 900; margin-bottom: 16px; }
+#winCard { position: fixed; inset: 0; z-index: 31; display: flex; flex-direction: column; align-items: center; overflow: hidden; background: rgba(38,24,12,.86); padding: calc(18px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)); animation: winFade .35s ease-out; }
+#winCard[hidden] { display: none; }
+.win-rays { position: absolute; left: 50%; top: 36%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax; background: repeating-conic-gradient(rgba(255,210,80,.16) 0 9deg, transparent 9deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, #000 12%, transparent 40%); mask: radial-gradient(circle, #000 0, #000 12%, transparent 40%); animation: raySpin 40s linear infinite; pointer-events: none; }
+.win-title { position: relative; color: #ffd23a; font-size: 30px; font-weight: 900; -webkit-text-stroke: 1.5px #8a5a06; paint-order: stroke fill; text-shadow: 0 3px 0 #8a5a06; animation: titleIn .5s cubic-bezier(.3,1.6,.5,1) both; }
+.win-stage { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 10px 0 14px; }
+.win-frame { background: #8a5530; padding: 10px; border-radius: 8px; box-shadow: inset 0 0 0 3px #a8703f, 0 7px 0 #5e3a1f, 0 14px 30px rgba(0,0,0,.45); transform: rotate(-2deg); animation: frameIn .6s .15s cubic-bezier(.3,1.5,.5,1) both; }
+.win-canvas { background: #fbf3e2; padding: 8px; border-radius: 3px; box-shadow: inset 0 2px 4px rgba(0,0,0,.25); }
+.win-canvas canvas { display: block; }
+.win-name { background: #f1dfb6; color: #5e3a1f; font-weight: 900; font-size: 16px; padding: 6px 16px; border-radius: 8px; border: 3px solid #b07a4a; box-shadow: 0 3px 0 #7a4f2a; max-width: 85%; text-align: center; animation: plaqueIn .45s .55s cubic-bezier(.3,1.6,.5,1) both; }
+.win-box { position: relative; width: min(100%, 360px); background: #fff8e6; border-radius: 22px; padding: 14px 16px 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: boxUp .5s .3s cubic-bezier(.3,1.3,.5,1) both; }
+.win-album { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 800; color: #8a7350; margin-bottom: 6px; }
+.win-bar { height: 10px; border-radius: 6px; background: #ead8b2; overflow: hidden; }
+.win-bar i { display: block; height: 100%; width: 0; background: linear-gradient(#5fc46f, #46a758); border-radius: 6px; transition: width .7s cubic-bezier(.3,1.3,.5,1); }
+.win-coins { font-size: 30px; font-weight: 900; color: #5e3a1f; margin: 10px 0 12px; }
 #winCard .btns { display: flex; flex-direction: column; gap: 10px; }
 #winCard button { padding: 14px; border-radius: 14px; background: #3e8ef7; color: #fff; font-weight: 800; font-size: 17px; box-shadow: 0 4px 0 #2a6cc4; }
 #winCard button.ad { background: #46a758; box-shadow: 0 4px 0 #2f7a3e; }
 #winCard button:disabled { opacity: .45; }
-@keyframes winIn { from { transform: translateX(-50%) translateY(60%) scale(.5); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
-@keyframes starPop { from { transform: scale(0) rotate(-90deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes winFade { from { opacity: 0; } }
+@keyframes raySpin { to { transform: rotate(360deg); } }
+@keyframes titleIn { from { transform: scale(.3); opacity: 0; } }
+@keyframes frameIn { from { transform: scale(.4) rotate(-14deg); opacity: 0; } }
+@keyframes plaqueIn { from { transform: translateY(-16px) scale(.6); opacity: 0; } }
+@keyframes boxUp { from { transform: translateY(110%); } }
+
+/* derrota: anel com quanto já foi pintado */
+#modal .card.lose h2 { font-size: 26px; color: #5e3a1f; }
+.lose-ring { --p: 0%; width: 128px; height: 128px; margin: 6px auto 10px; border-radius: 50%; background: conic-gradient(#46a758 var(--p), #ead8b2 0); display: flex; align-items: center; justify-content: center; }
+.lose-in { width: 100px; height: 100px; border-radius: 50%; background: #fff8e6; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.lose-in b { font-size: 32px; font-weight: 900; color: #2f7a3e; line-height: 1; }
+.lose-in small { font-size: 13px; font-weight: 700; color: #8a7350; margin-top: 2px; }
+#modal .card.lose p { font-weight: 800; font-size: 16px; margin-bottom: 16px; }
+#modal button small { display: block; font-size: 12px; font-weight: 700; opacity: .9; margin-top: 2px; }
 .fly-coin { position: fixed; z-index: 40; width: 22px; height: 22px; pointer-events: none; transition: transform .7s cubic-bezier(.5,-0.3,.7,1), opacity .7s; }
 .fly-coin .coin { width: 22px; height: 22px; margin: 0; }
 #coins.hit, #hubCoins.hit { animation: hit .25s; }

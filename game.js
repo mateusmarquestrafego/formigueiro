@@ -597,11 +597,38 @@
   }
   function showWinCard() {
     if (screen !== 'game') return;
-    $('#winName').textContent = S.cfg.name ? '“' + S.cfg.name + '”' : '';
+    $('#winName').textContent = S.cfg.name || 'Fase ' + S.n;
     $('#winDouble').disabled = false;
+    // álbum da coleção onde este desenho entrou
+    const catId = levelCollection(S.n), cat = COLLECTIONS.find(c => c.id === catId);
+    const albums = collectionAlbums(catId, collectionIndex().byCat.get(catId));
+    const ai = Math.max(0, albums.findIndex(a => a.includes(S.n))), al = albums[ai] || [S.n];
+    const got = al.filter(L => L < save.level).length;
+    $('#winAlbum').textContent = (cat ? cat.icon + ' ' + cat.name : '') + (albums.length > 1 ? ' · Álbum ' + (ai + 1) : '');
+    $('#winAlbumNum').textContent = got + ' de ' + al.length;
+    const bar = $('#winAlbumBar');
+    bar.style.transition = 'none'; bar.style.width = (Math.max(0, got - 1) / al.length * 100) + '%';
     $('#winCard').hidden = false;
-    setTimeout(() => sfx('star'), 350); setTimeout(() => sfx('star'), 550); setTimeout(() => sfx('star'), 750);
+    drawWinArt();
+    setTimeout(() => { bar.style.transition = ''; bar.style.width = (got / al.length * 100) + '%'; }, 1000);
+    setTimeout(() => sfx('star'), 450); setTimeout(() => sfx('star'), 700);
     countUp($('#winCoins'), WIN_COINS, 900);
+  }
+  // o desenho concluído, emoldurado (cubos com um fio de vão, como no pano)
+  function drawWinArt() {
+    const cfg = S.cfg, rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+    const w = rows[0].length, h = rows.length;
+    const st = $('#winStage').getBoundingClientRect();
+    const maxW = Math.min(st.width - 70, 280), maxH = st.height - 120;     // moldura + plaquinha + folga
+    const cell = Math.max(1, Math.min(maxW / w, maxH / h));
+    const dpr = Math.min(3, window.devicePixelRatio || 1), px = cell * dpr;
+    const cv = $('#winArt');
+    cv.width = Math.round(w * px); cv.height = Math.round(h * px);
+    cv.style.width = (w * cell) + 'px'; cv.style.height = (h * cell) + 'px';
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, cv.width, cv.height);
+    const gap = cell >= 4 ? px * 0.1 : 0;
+    rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = cfg.pal[r[x]] || COLORS[r[x]]; c.fillRect(x * px, y * px, px - gap, px - gap); } });
   }
   function countUp(el, to, delay) {
     el.textContent = '+0';
@@ -653,12 +680,17 @@
   function lose() {
     if (S.dry) { S.state = 'lost'; return; }
     S.state = 'lost'; sfx('lose'); Sound.duck(2.5); S.shake = 0.5;
+    // quanto já foi pintado: anel de progresso no centro do cartão
+    const pct = S.total ? Math.floor((1 - S.remaining / S.total) * 100) : 0;
+    const ring = document.createElement('div');
+    ring.className = 'lose-ring';
+    ring.innerHTML = '<div class="lose-in"><b>0%</b><small>pintado</small></div>';
     showModal({
-      title: 'Travou! 🐜',
-      text: 'Assista um vídeo e as formigas esvaziam uma das caixas das vagas na hora. ' +
-        'Você continua de onde parou. Se desistir, perde 1 ❤️.',
+      title: pct >= 60 ? 'Faltou pouco!' : 'Travou!',
+      extra: ring, cls: 'lose',
+      text: (S.remaining <= 150 ? 'Faltam só ' : 'Faltam ') + S.remaining + (S.remaining === 1 ? ' bloco' : ' blocos'),
       buttons: [
-        { label: '📺 Continuar (esvazia 1 caixa)', cls: 'ad', onClick: async () => {
+        { label: '📺 Continuar', sub: 'as formigas esvaziam 1 caixa', cls: 'ad', onClick: async () => {
           hideModal();
           const st = S;                       // a fase pode ter mudado enquanto o vídeo passava
           const ok = await ad('perdeu_continuar');
@@ -675,6 +707,15 @@
         { label: 'Voltar ao início (−1 ❤️)', cls: 'ghost', onClick: () => { hideModal(); loseLife(); goHub(); } },
       ],
     });
+    // o anel enche até a porcentagem
+    const t0 = performance.now(), b = ring.querySelector('b');
+    const tick = now => {
+      const k = Math.min(1, (now - t0 - 250) / 900), e = k <= 0 ? 0 : 1 - Math.pow(1 - k, 3), v = pct * e;
+      ring.style.setProperty('--p', v.toFixed(1) + '%');
+      b.textContent = Math.round(v) + '%';
+      if (k < 1 && ring.isConnected) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   // Continuar depois de travar: NÃO ganha vaga extra. Uma caixa aleatória das vagas é
@@ -1961,16 +2002,19 @@
   }
   setInterval(() => { tickLives(); refreshHud(); }, 1000);
 
-  function showModal({ title, text, buttons }) {
+  function showModal({ title, text, buttons, extra, cls }) {
     if (S) S.paused = true;
     const m = $('#modal');
+    m.querySelector('.card').className = 'card' + (cls ? ' ' + cls : '');
     m.querySelector('h2').textContent = title;
+    const ex = m.querySelector('.extra'); ex.innerHTML = ''; if (extra) ex.appendChild(extra);
     m.querySelector('p').textContent = text || '';
     const box = m.querySelector('.btns');
     box.innerHTML = '';
     for (const b of buttons) {
       const el = document.createElement('button');
       el.textContent = b.label;
+      if (b.sub) { const s = document.createElement('small'); s.textContent = b.sub; el.appendChild(s); }
       if (b.cls) el.className = b.cls;
       if (b.disabled) el.disabled = true;
       el.onclick = b.onClick;

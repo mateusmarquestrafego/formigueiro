@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '74';
+      var V = '76';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,7 +20,7 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=74">
+  <link rel="stylesheet" href="style.css?v=76">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -87,13 +87,20 @@
 
   <!-- vitória -->
   <div id="winCard" hidden>
-    <div class="ribbon">Fase concluída!</div>
-    <div class="stars"><i>★</i><i>★</i><i>★</i></div>
-    <div class="win-name" id="winName"></div>
-    <div class="win-coins"><i class="coin"></i><span id="winCoins">+0</span></div>
-    <div class="btns">
-      <button id="winDouble" class="ad">📺 Dobrar moedas</button>
-      <button id="winNext">Continuar</button>
+    <div class="win-rays"></div>
+    <div class="win-title">Fase concluída!</div>
+    <div class="win-stage" id="winStage">
+      <div class="win-frame"><div class="win-canvas"><canvas id="winArt"></canvas></div></div>
+      <div class="win-name" id="winName"></div>
+    </div>
+    <div class="win-box">
+      <div class="win-album"><span id="winAlbum"></span><span id="winAlbumNum"></span></div>
+      <div class="win-bar"><i id="winAlbumBar"></i></div>
+      <div class="win-coins"><i class="coin"></i><span id="winCoins">+0</span></div>
+      <div class="btns">
+        <button id="winDouble" class="ad">📺 Dobrar moedas</button>
+        <button id="winNext">Continuar</button>
+      </div>
     </div>
   </div>
 
@@ -118,15 +125,15 @@
   <div id="toast"></div>
 
   <div id="modal" hidden>
-    <div class="card"><h2></h2><p></p><div class="btns"></div></div>
+    <div class="card"><h2></h2><div class="extra"></div><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=74"></script>
-  <script src="art.js?v=74"></script>
-  <script src="artgen.js?v=74"></script>
-  <script src="levels.js?v=74"></script>
-  <script src="fases.js?v=74"></script>
-  <script src="ads.js?v=74"></script>
-  <script src="game.js?v=74"></script>
+  <script src="audio.js?v=76"></script>
+  <script src="art.js?v=76"></script>
+  <script src="artgen.js?v=76"></script>
+  <script src="levels.js?v=76"></script>
+  <script src="fases.js?v=76"></script>
+  <script src="ads.js?v=76"></script>
+  <script src="game.js?v=76"></script>
 </body>
 </html>
