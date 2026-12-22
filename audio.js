@@ -8,11 +8,12 @@ const Sound = (() => {
   let ac = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
   let sfxOn = true, musicOn = true, musicTimer = 0, nextBeat = 0, beat = 0;
 
+  let sfxVol = 1, musicVol = 1;
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
-    sfxBus = ac.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(master);
+    sfxBus = ac.createGain(); sfxBus.gain.value = 0.55 * sfxVol; sfxBus.connect(master);
     musicBus = ac.createGain(); musicBus.gain.value = 0.0; musicBus.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -104,7 +105,7 @@ const Sound = (() => {
     if (!ac || musicTimer) return;
     nextBeat = ac.currentTime + 0.1;
     musicBus.gain.cancelScheduledValues(ac.currentTime);
-    musicBus.gain.setTargetAtTime(0.5, ac.currentTime, 0.4);
+    musicBus.gain.setTargetAtTime(0.5 * musicVol, ac.currentTime, 0.4);
     musicTimer = setInterval(scheduleMusic, 90);
   }
   function stopMusic() {
@@ -123,13 +124,16 @@ const Sound = (() => {
     init, sfx,
     setSfx(on) { sfxOn = on; },
     setMusic(on) { musicOn = on; if (on) startMusic(); else stopMusic(); },
+    // volume de 0 a 1 (0 = mudo)
+    setSfxVol(v) { sfxVol = v; if (sfxBus) sfxBus.gain.setTargetAtTime(0.55 * v, ac.currentTime, 0.03); },
+    setMusicVol(v) { musicVol = v; if (musicBus && musicTimer) { musicBus.gain.cancelScheduledValues(ac.currentTime); musicBus.gain.setTargetAtTime(0.5 * v, ac.currentTime, 0.05); } },
     // abaixa a música um instante (vitória, derrota)
     duck(sec = 2) {
       if (!ac || !musicTimer) return;
       const t = ac.currentTime;
       musicBus.gain.cancelScheduledValues(t);
-      musicBus.gain.setTargetAtTime(0.12, t, 0.08);
-      musicBus.gain.setTargetAtTime(0.5, t + sec, 0.5);
+      musicBus.gain.setTargetAtTime(0.12 * musicVol, t, 0.08);
+      musicBus.gain.setTargetAtTime(0.5 * musicVol, t + sec, 0.5);
     },
   };
 })();

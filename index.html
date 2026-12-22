@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '76';
+      var V = '112';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,7 +20,12 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=76">
+  <link rel="stylesheet" href="style.css?v=112">
+  <link rel="stylesheet" href="loja.css?v=112">
+  <link rel="stylesheet" href="social.css?v=112">
+  <link rel="stylesheet" href="eventos.css?v=112">
+  <link rel="stylesheet" href="hoje.css?v=112">
+  <link rel="stylesheet" href="x1.css?v=112">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -28,42 +33,78 @@
   <header id="hud" hidden>
     <div id="lvl">Fase 1</div>
     <div class="sp"></div>
-    <div id="lives" class="pill">❤️ 5</div>
     <div id="coins" class="pill"><i class="coin"></i>0</div>
-    <button id="btnSpeed" title="Jogo rápido">⏩📺</button>
-    <button id="btnPause" title="Pausa">⏸</button>
+    <button id="btnSpeed" title="Jogo rápido" aria-label="Jogo rápido"><svg viewBox="0 0 24 24"><path d="M3 5.5v13l9-6.5zM12 5.5v13l9-6.5z" fill="#3e8ef7" stroke="#2a6cc4" stroke-width="1.4" stroke-linejoin="round"/></svg><span id="spdTime"></span><span class="sv">📺</span></button>
+    <button id="btnPause" title="Pausa" aria-label="Pausa"><span class="pz"></span><span class="pz"></span></button>
   </header>
 
   <!-- HUB: tela inicial (fase atual, Jogar, loja, coleção) -->
   <section id="hub">
     <div class="hub-top">
-      <div id="hubLives" class="pill">❤️ 5</div>
+      <button id="hubLives" class="pill" aria-label="Vidas"></button>
       <div id="hubCoins" class="pill"><i class="coin"></i>0</div>
+      <button id="hubMel" class="pill" aria-label="Mel"></button>
       <div class="sp"></div>
       <button id="btnGear" class="round" title="Ajustes">⚙️</button>
     </div>
     <h1 class="logo"><span class="l1">Formi</span><span class="l2">gueiro</span><i class="logo-ant">🐜</i></h1>
     <div class="hub-side left">
-      <button class="side" data-soon="Prêmio diário"><span class="ic">🎁</span><span>Prêmio</span></button>
-      <button class="side" data-soon="Eventos"><span class="ic">🏆</span><span>Eventos</span></button>
+      <button class="side" id="btnPasse"><span class="ic"><img src="arte/coroa.webp" alt=""><i class="dot" hidden></i><em class="falta"></em></span><span>Passe</span></button>
+      <button class="side" id="btnMissoes"><span class="ic">📜<i class="dot" hidden></i></span><span>Missões</span></button>
+      <button class="side" id="btnEventos"><span class="ic">🏁<i class="dot" hidden></i></span><span>Eventos</span></button>
+      <button class="side" id="btnFormigueiro"><span class="ic">🐜<i class="dot" hidden></i></span><span>Formigueiro</span></button>
     </div>
     <div class="hub-side right">
-      <button class="side" data-soon="Sem anúncios"><span class="ic">🚫</span><span>Anúncios</span></button>
+      <button class="side" id="btnHoje"><span class="ic"><img src="arte/bau2.webp" alt=""><i class="dot" hidden></i></span><span>Baú do dia</span></button>
+      <button class="side" id="btnBaus"><span class="ic"><img src="arte/bau0.webp" alt=""><i class="dot" hidden></i></span><span>Baús</span></button>
+      <button class="side" id="btnCheckin"><span class="ic">📅<i class="dot" hidden></i></span><span>Check-in</span></button>
+      <button class="side" id="btnAmigos" hidden><span class="ic">🤝<i class="dot" hidden></i></span><span>Amigos</span></button>
+      <button class="side" id="btnPerfil" hidden><span class="ic">😀<i class="dot" hidden></i></span><span>Perfil</span></button>
     </div>
-    <div id="hubInfo"><span id="hubDiff" class="diff"></span><span id="hubCubes"></span></div>
+    <div id="hubInfo"><span id="hubDiff" class="diff"></span><span id="hubX2" hidden><i class="coin"></i> Ouro em dobro</span></div>
+    <div id="hubStreak" class="stk hub" hidden></div>
     <button id="btnPlay"><span id="btnPlayTxt">Fase 1</span></button>
+    <button id="btnX1" aria-label="x1 ao vivo" hidden></button>
   </section>
 
   <!-- telas da barra de baixo -->
-  <section id="shop" class="screen" hidden>
-    <h2>Loja</h2>
-    <div class="shop-grid">
-      <div class="shop-card"><span class="ic">💰</span><b>Pacotes de moedas</b><small>Em breve</small></div>
-      <div class="shop-card"><span class="ic">🤏🌪️➕</span><b>Reforços</b><small>Em breve</small></div>
-      <div class="shop-card"><span class="ic">🚫📺</span><b>Sem anúncios</b><small>Em breve</small></div>
-      <div class="shop-card"><span class="ic">🐜✨</span><b>Formigas especiais</b><small>Em breve</small></div>
-    </div>
-  </section>
+  <!-- loja, passes e baús das fases: montados por loja.js -->
+  <section id="shop" class="lj" hidden></section>
+  <div id="passe" class="lj" hidden></div>
+  <div id="baus" class="lj" hidden></div>
+  <div id="rainha" class="lj" hidden></div>
+  <div id="pacote" class="lj" hidden></div>
+  <!-- ranking, amigos, perfil e conquistas: montados por social.js -->
+  <section id="rank" class="lj" hidden></section>
+  <div id="pontos" class="lj" hidden></div>
+  <div id="amigos" class="lj" hidden></div>
+  <div id="convite" class="lj" hidden></div>
+  <div id="perfil" class="lj" hidden></div>
+  <div id="conq" class="lj" hidden></div>
+  <div id="premio" class="lj" hidden></div>
+  <!-- eventos: montados por eventos.js -->
+  <div id="evts" class="lj" hidden></div>
+  <div id="corrida" class="lj" hidden></div>
+  <div id="corfim" class="lj" hidden></div>
+  <div id="dia" class="lj" hidden></div>
+  <div id="diaok" class="lj" hidden></div>
+  <div id="selos" class="lj" hidden></div>
+  <div id="migas" class="lj" hidden></div>
+  <div id="meta" class="lj" hidden></div>
+  <!-- baú do dia, tempo jogado e vídeos: montados por hoje.js -->
+  <div id="hoje" class="lj" hidden></div>
+  <div id="tempo" class="lj" hidden></div>
+  <div id="videos" class="lj" hidden></div>
+  <!-- x1 ao vivo: montado por x1.js -->
+  <div id="x1" class="lj x1t" hidden></div>
+  <div id="x1b" class="lj x1t" hidden></div>
+  <div id="x1v" class="lj x1t" hidden></div>
+  <div id="x1f" class="lj x1t" hidden></div>
+  <div id="x1r" class="lj x1t" hidden></div>
+  <div id="x1k" class="lj x1t" hidden></div>
+  <div id="x1p" class="lj x1t" hidden></div>
+  <div id="x1hud" hidden></div>
+  <div id="x1pe" hidden></div>
   <section id="colecao" class="screen" hidden>
     <!-- lista de categorias -->
     <div id="colHome">
@@ -80,7 +121,8 @@
   </section>
 
   <nav id="tabbar">
-    <button data-tab="shop"><span class="ic">🛒</span><span>Loja</span></button>
+    <button data-tab="shop"><span class="ic">🛒<i class="dot" hidden></i></span><span>Loja</span></button>
+    <button data-tab="rank" hidden><span class="ic"><img src="arte/trofeu.webp" alt=""></span><span>Ranking</span></button>
     <button data-tab="hub" class="on"><span class="ic">🏠</span><span>Início</span></button>
     <button data-tab="colecao"><span class="ic">🖼️</span><span>Coleção</span></button>
   </nav>
@@ -96,10 +138,13 @@
     <div class="win-box">
       <div class="win-album"><span id="winAlbum"></span><span id="winAlbumNum"></span></div>
       <div class="win-bar"><i id="winAlbumBar"></i></div>
-      <div class="win-coins"><i class="coin"></i><span id="winCoins">+0</span></div>
+      <div class="win-coins"><i class="coin"></i><span id="winCoins">+0</span><span id="winLeaf"></span><span id="winPts" hidden></span><span id="winMig" hidden></span><span id="winBonus" hidden></span></div>
+      <div id="winTime" class="win-time"></div>
+      <div id="winTop" hidden></div>
+      <div id="winStreak" class="stk"></div>
       <div class="btns">
-        <button id="winDouble" class="ad">📺 Dobrar moedas</button>
         <button id="winNext">Continuar</button>
+        <button id="winChal" class="or">Desafiar um amigo</button>
       </div>
     </div>
   </div>
@@ -122,18 +167,100 @@
     </div>
   </div>
 
+  <!-- check-in diário: semana atual + baús de 7, 14/15 e mês completo -->
+  <div id="ck" hidden>
+    <div class="ck-card">
+      <div class="ck-ribbon"><b>Check-in</b><small id="ckSub"></small></div>
+      <button class="ck-close" id="ckClose" aria-label="Fechar">✕</button>
+      <div class="ck-track"><div class="ln"></div><div class="fl" id="ckFill"></div><div class="cnt" id="ckCnt"></div><div id="ckChests"></div></div>
+      <div class="ck-tip" id="ckTip" hidden></div>
+      <div class="ck-seq" id="ckSeq"></div>
+      <div class="ck-strip" id="ckStrip"></div>
+      <button class="ck-rec" id="ckRec" hidden></button>
+      <button class="ck-go" id="ckGo"></button>
+    </div>
+  </div>
+
+  <!-- missões: 3 a cada 6 h + baú -->
+  <div id="ms" hidden>
+    <div class="ck-card ms-card">
+      <div class="ck-ribbon"><b>Missões</b><small id="msSub"></small></div>
+      <button class="ck-close" id="msClose" aria-label="Fechar">✕</button>
+      <div id="msList"></div>
+      <div class="ms-fin" id="msFin"></div>
+      <div class="ck-tip" id="msTip" hidden></div>
+      <button class="ms-swap" id="msSwap"></button>
+    </div>
+  </div>
+  <!-- perfil e conta -->
+  <div id="prof" hidden>
+    <div class="shr-card">
+      <button class="ck-close" id="pfClose" aria-label="Fechar">✕</button>
+      <h2>Editar perfil</h2>
+      <div class="pf-av" id="pfAv"></div>
+      <button id="pfEdit"><b id="pfName"></b> ✏️</button>
+      <div id="pfCols"></div>
+      <div id="pfSt"></div>
+      <button class="go" id="pfIn">Guardar progresso</button>
+      <button class="cp" id="pfOut">Sair da conta</button>
+      <button class="cp" id="pfDel">Apagar meus dados</button>
+    </div>
+  </div>
+  <!-- desafio entre amigos: relógio, convite/resultado e envio -->
+  <div id="chClock" hidden></div>
+  <div id="chal" hidden>
+    <div class="win-rays"></div>
+    <div class="win-title" id="chalTitle"></div>
+    <div class="win-stage" id="chalStage"><div class="win-frame"><div class="win-canvas"><canvas id="chalArt"></canvas></div></div></div>
+    <div class="win-box"><div id="chalBody"></div><div class="btns" id="chalBtns"></div></div>
+  </div>
+  <div id="shr" hidden>
+    <div class="shr-card">
+      <button class="ck-close" id="shrClose" aria-label="Fechar">✕</button>
+      <h2>Desafiar um amigo</h2>
+      <canvas id="shrImg"></canvas>
+      <div class="shr-who"><span id="shrWho"></span><button id="shrName">Trocar</button></div>
+      <button class="go" id="shrGo">Enviar desafio</button>
+      <button class="cp" id="shrCopy">Copiar só o link</button>
+    </div>
+  </div>
+  <!-- seu formigueiro: formigas trabalham sozinhas e a pessoa recolhe -->
+  <div id="col" hidden>
+    <div id="colScroll"><svg id="colScene" viewBox="0 0 390 796"></svg></div>
+    <div class="fmg-top"><button id="colClose" aria-label="Voltar">‹</button><b>Seu Formigueiro</b><span class="fmg-pill" id="colAnts"></span><span class="fmg-pill" id="colCoins"><i class="coin"></i><b></b></span></div>
+    <div class="fmg-card">
+      <div class="fmg-row"><span id="colSt"></span><span id="colLeft"></span></div>
+      <div class="fmg-mid"><div class="fmg-bar"><i id="colBar"></i></div><span id="colGot"></span></div>
+      <button class="fmg-go" id="colGo"></button>
+      <button class="fmg-dbl" id="colDbl">📺 Recolher em dobro</button>
+      <small id="colInfo"></small>
+    </div>
+  </div>
+  <!-- dica das primeiras fases: balão + mão apontando -->
+  <div id="tut" hidden><div class="tb"></div><div class="th"></div></div>
+  <div id="msNote"></div>
+
   <div id="toast"></div>
 
   <div id="modal" hidden>
     <div class="card"><h2></h2><div class="extra"></div><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=76"></script>
-  <script src="art.js?v=76"></script>
-  <script src="artgen.js?v=76"></script>
-  <script src="levels.js?v=76"></script>
-  <script src="fases.js?v=76"></script>
-  <script src="ads.js?v=76"></script>
-  <script src="game.js?v=76"></script>
+  <script src="audio.js?v=112"></script>
+  <script src="art.js?v=112"></script>
+  <script src="artgen.js?v=112"></script>
+  <script src="levels.js?v=112"></script>
+  <script src="fases.js?v=112"></script>
+  <script src="dia.js?v=112"></script>
+  <script src="x1mapas.js?v=112"></script>
+  <script src="ads.js?v=112"></script>
+  <script src="colony.js?v=112"></script>
+  <script src="online.js?v=112"></script>
+  <script src="loja.js?v=112"></script>
+  <script src="social.js?v=112"></script>
+  <script src="eventos.js?v=112"></script>
+  <script src="hoje.js?v=112"></script>
+  <script src="x1.js?v=112"></script>
+  <script src="game.js?v=112"></script>
 </body>
 </html>

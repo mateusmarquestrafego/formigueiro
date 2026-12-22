@@ -127,19 +127,41 @@ function proceduralArt(rng, n, nColors) {
 //  respiro, com alguns "picos" cedo (fase 3, 7...) para surpreender.
 //  Devolve um número de 0 (muito fácil) a 1 (muito difícil).
 // ------------------------------------------------------------
-// Dificuldade sorteada por fase, sem curva nem ordem: a fase 2 pode ser
-// pesadíssima e a 3 tranquila. O sorteio usa o número da fase como semente,
+// A cada 5 fases vem uma "Muito difícil" e a seguinte é sempre fácil. As outras são sorteadas
+// entre fácil, média e difícil. O sorteio usa o número da fase como semente,
 // então cada fase tem sempre a mesma dificuldade (mesmo jogando de novo).
-// Só a fase 1 é fixa e fácil (tutorial).
+// As 10 primeiras são escolhidas à mão (START_LEVELS).
+// Começo suave (fases 1 a 10): dificuldade escolhida à mão, uma novidade por vez.
+// 1–2 tocar na caixa · 3 vaga extra · 4 caixas escondidas · 5 embaralhar · 6 caixas ligadas ·
+// 7 gancho · 8 ímã · 9 junta tudo · 10 primeira "Muito difícil".
+const START_LEVELS = {
+  1: { D: 0.04 },
+  2: { D: 0.08, colors: 6 },
+  3: { D: 0.14, colors: 8 },
+  4: { D: 0.20, colors: 9, hidden: 0.3 },
+  5: { D: 0.36, colors: 11, hidden: 0, links: 0 },
+  6: { D: 0.20, colors: 9, links: 0.12, groupMax: 2 },
+  7: { D: 0.42, colors: 12, hidden: 0.08, links: 0.04, groupMax: 2 },
+  8: { D: 0.22, colors: 10, links: 0, disorder: 0.03 },
+  9: { D: 0.52, colors: 13 },
+  10: { D: 0.92, slots: 4, groupMax: 2 },
+};
 function levelDifficulty(L) {
-  if (L <= 1) return 0.04;
+  if (START_LEVELS[L]) return START_LEVELS[L].D;
   const r = mulberry32(L * 104729 + 7);
   const roll = r(), x = r();
-  if (roll < 0.25) return 0.08 + x * 0.22;   // fácil
-  if (roll < 0.60) return 0.35 + x * 0.25;   // média
-  if (roll < 0.85) return 0.60 + x * 0.25;   // difícil
-  return 0.85 + x * 0.15;                     // muito difícil
+  if (isBoss(L)) return 0.87 + x * 0.10;      // muito difícil
+  if (L % 5 === 1) return 0.08 + x * 0.20;    // respiro depois da muito difícil
+  if (roll < 0.25) return 0.08 + x * 0.21;    // fácil
+  if (roll < 0.65) return 0.35 + x * 0.24;    // média
+  return 0.61 + x * 0.20;                     // difícil
 }
+// "Muito difícil 🔥": números fixos (10, 15, 20, 25...), iguais para todo mundo, moedas em dobro
+const isBoss = L => L >= 10 && L % 5 === 0;
+// fila das muito difíceis: vitória esperada do jogador médio, peso da vitória contra o
+// "travar perto do fim", bagunça do final, quantas filas experimenta,
+// quantas trocas tenta a partir de que ponto da fila e vitória aceitável
+const BOSS = { target: 0.22, w: 2, late: 4, tries: 25, swaps: 120, from: 0.45, ok: 0.4 };
 
 // Meta de blocos de cada fase. Começo (até a 20): ~260 a ~700. Depois: no mínimo ~540,
 // crescendo com o tempo até 1200, com variação de uma fase para outra.
@@ -193,6 +215,9 @@ function levelArtInfo(L) {
   const art = L >= firstGen && typeof generatedArt === 'function' ? generatedArt(L, firstGen) : (lib.find(a => a.name === order[L - 2]) || lib[0] || {});
   return { name: art.name, theme: art.theme };
 }
+// casas de pano vazio em volta de cada desenho (além da trilha da borda)
+const LEVEL_PAD = 2;
+
 function levelCollection(L) {
   const a = levelArtInfo(L);
   return NAME_TO_COLLECTION[a.name] || THEME_TO_COLLECTION[a.theme] || 'objetos';
@@ -247,7 +272,44 @@ function levelPalette(rows) {
   return pal;
 }
 
-function levelConfig(L) {
+function startOverrides(L) {
+  if (!START_LEVELS[L]) return {};
+  const { D, colors, ...rest } = START_LEVELS[L];
+  return { slots: 5, ...rest };
+}
+// ================= DESAFIO DO DIA =================
+// Fase número 10000 + mês*100 + dia (dia.js). Usa o desenho já conferido de uma das 1000 fases
+// (às vezes espelhado) com uma fila própria, extrema e verificada pelo robô.
+const DAY_BASE = 10000;
+const dayLevel = (m, d) => DAY_BASE + m * 100 + d;
+function dayConfig(L) {
+  const src = DAILY_SRC[L], flip = src < 0, g = levelConfig(Math.abs(src));
+  const rows = flip ? g.rows.map(r => r.split('').reverse().join('')) : g.rows;
+  return { ...g, L, rows, rng: mulberry32(L * 7919 + 13), D: 0.97, columns: 5, slots: 3, groupMax: 3, hidden: 0.4, disorder: 0.68, late: BOSS.late, links: 0.2, target: 0.06, day: true,
+    boxMin: Math.max(3, Math.round(g.boxMin)), boxMax: Math.max(8, Math.round(g.boxMax)) };
+}
+// ================= MAPAS DO X1 =================
+// 20000 + rank*100 + número (x1mapas.js): 20101 = Bronze, 20201 = Prata, 20301 = Ouro, 20401 = Diamante, 20501 = Lenda.
+// Desenho menor que o das fases (partida de 1 a 2 min e meio) e gravado pronto: tem que ser idêntico nos dois aparelhos.
+// O rank muda o quanto é fácil travar, nunca o tamanho. win = chance de vencer de um jogador médio, sem recomeçar.
+const X1_BASE = 20000;
+const X1_NIVEL = [
+  { win: 0.92, D: 0.1, slots: 5, columns: 4, hidden: 0.03, disorder: 0.1, links: 0 },
+  { win: 0.74, D: 0.32, slots: 5, columns: 4, hidden: 0.12, disorder: 0.26, links: 0.05 },
+  { win: 0.52, D: 0.6, slots: 4, columns: 4, hidden: 0.24, disorder: 0.42, links: 0.1 },
+  { win: 0.3, D: 0.78, slots: 4, columns: 5, hidden: 0.33, disorder: 0.55, links: 0.16, late: 4, target: 0.3 },
+  { win: 0.12, D: 0.92, slots: 3, columns: 5, hidden: 0.4, disorder: 0.68, links: 0.2, late: 4, target: 0.1 },
+];
+function x1Config(L) {
+  const m = X1_MAPS[L], v = X1_NIVEL[Math.floor((L - X1_BASE) / 100) - 1], rows = m.r.split('/'), cubes = countCubes(rows), cores = new Set(rows.join('').replace(/\./g, '')).size;
+  if (typeof ART_COLORS !== 'undefined') Object.assign(COLORS, ART_COLORS);
+  for (const ch of new Set(rows.join(''))) { const k = ch.charCodeAt(0) - 0x3000; if (k > 0 && !COLORS[ch]) shadeKey(String.fromCharCode(k >> 2), k % 4 - 2, COLORS); }      // tons de luz e sombra
+  const avg = Math.max(4, cubes / (cores * (2.3 + v.D * 1.5)));
+  return { late: 0, ...v, L, rows, rng: mulberry32(L * 7919 + 13 + (m.s || 0)), name: m.n, theme: 'x1', pal: levelPalette(rows), groupMax: 2, boxMin: Math.max(2, Math.round(avg * 0.35)), boxMax: Math.max(5, Math.round(avg * 1.7)) };
+}
+function levelConfig(L, blocos) {      // blocos: tamanho pedido (só a ferramenta que monta os mapas do x1 usa)
+  if (L > X1_BASE && typeof X1_MAPS !== 'undefined' && X1_MAPS[L]) return x1Config(L);
+  if (L > DAY_BASE && typeof DAILY_SRC !== 'undefined' && DAILY_SRC[L]) return dayConfig(L);
   if (typeof ART_COLORS !== 'undefined') Object.assign(COLORS, ART_COLORS);
   const rng = mulberry32(L * 7919 + 13);
   const D = levelDifficulty(L);
@@ -264,9 +326,11 @@ function levelConfig(L) {
     // tamanho do desenho pela META DE BLOCOS da fase (ver targetCubes): mede o desenho
     // pronto (com contorno) e reajusta a escala até chegar perto da meta, sem passar do
     // tamanho que cabe no pano do celular
-    const tgt0 = targetCubes(L), base = art.draw(1), bw = base[0].length, bh = base.length;
+    const tgt0 = blocos || targetCubes(L), base = art.draw(1), bw = base[0].length, bh = base.length;
     // estilo sorteado por fase (contorno, fundo, textura); quadros já têm moldura
     const st = artStyle(mulberry32(L * 31337 + 1), { noBg: art.theme === 'Quadros' || L <= 3 });
+    const start = START_LEVELS[L];
+    if (start && start.colors) st.maxColors = start.colors;
     const fit = () => {
       const tgt = st.bg ? Math.round(tgt0 * 1.3) : tgt0;   // o fundo também conta bloco: desenho não encolhe
       const extra = 2 * (st.bg ? st.bg.margin + 2 : 1);   // fundo e contorno somam casas
@@ -283,7 +347,7 @@ function levelConfig(L) {
       return n;
     };
     // desenho fino que não chega ao mínimo (bate na altura do pano): ganha uma placa de fundo
-    const minCubes = L <= 20 ? 200 : 500;
+    const minCubes = blocos ? 200 : L <= 20 ? 200 : 500;
     if (fit() < minCubes && !st.bg && art.theme !== 'Quadros') {
       st.bg = { shape: 'rounded', pattern: 'checker', margin: 3, border: 'gold', pick: (L * 0.618) % 1 };
       fit();
@@ -296,11 +360,13 @@ function levelConfig(L) {
   // acabamento: contorno escuro, luz e sombra (vários tons da mesma cor)
   if (!styled && typeof stylizeArt === 'function') rows = stylizeArt(rows, COLORS);
   // margem de pano vazio em volta do desenho (as formigas andam por ali, bem visíveis)
-  const PAD = 2;
+  const PAD = LEVEL_PAD;
   {
     const w = rows[0].length + PAD * 2, blank = '.'.repeat(w), side = '.'.repeat(PAD);
     rows = [...Array(PAD).fill(blank), ...rows.map(r => side + r + side), ...Array(PAD).fill(blank)];
   }
+  // desenho guardado pronto: igual em qualquer aparelho (ver FIXED_ART em fases.js)
+  if (!blocos && typeof FIXED_ART !== 'undefined' && FIXED_ART[L]) rows = FIXED_ART[L].split('/');
   let cubes = 0;
   for (const r of rows) for (const ch of r) if (ch !== '.') cubes++;
   const colorsUsed = new Set(rows.join('').replace(/\./g, '')).size;
@@ -311,7 +377,7 @@ function levelConfig(L) {
     columns: D < 0.12 ? 2 : D < 0.3 ? 3 : D < 0.75 ? 4 : 5,
     // vagas vazias: 3 a 5 por fase (menos vagas = mais apertado). Fase que não dá para
     // vencer assim ganha vaga extra na hora de gerar (ver startLevel em game.js).
-    slots: L <= 3 ? 5 : Math.max(3, Math.min(5, 5 - Math.round(D * 2.2 + (rng() - 0.5) * 1.2))),
+    slots: isBoss(L) ? 3 : L <= 3 ? 5 : Math.max(3, Math.min(5, 5 - Math.round(D * 2.2 + (rng() - 0.5) * 1.2))),
     // tamanho máximo dos grupos de caixas ligadas
     // grupos de 2 ou 3 caixas (pedem 4 ou 5 vagas); de vez em quando, numa fase muito
     // difícil, um grupo de 4 (pede 6 vagas: é a fase que "requer mais")
@@ -320,7 +386,9 @@ function levelConfig(L) {
     boxMax: Math.max(5, Math.round(avg * 1.7)),
     hidden: D < 0.3 ? 0 : Math.min(0.4, (D - 0.3) * 0.6),
     disorder: L <= 1 ? 0 : 0.05 + D * 0.65,
+    late: isBoss(L) && L > 10 ? BOSS.late : 0,
     links: D < 0.25 ? 0 : Math.min(0.2, (D - 0.25) * 0.3),
+    ...startOverrides(L),
   };
 }
 
@@ -409,21 +477,20 @@ function antPick(g, W, H, c, skip, entryX) {
 // Simula a desmontagem da imagem e cria as caixas nessa ordem.
 // Como a ordem existe, a fase sempre tem solução.
 function buildBoxes(grid, W, H, rng, cfg) {
-  const g = grid.slice();
+  const g = grid.slice(), bd = simBoard(g, W, H);
   let remaining = 0;
   for (const v of g) if (v >= 0) remaining++;
   const seq = [];
   while (remaining > 0) {
-    let vis = visibleList(g, W, H);
-    const cols = [...new Set(vis.map(i => g[i]))];
+    const cols = [...bd.colors()];
     if (!cols.length) break;
     const c = cols[Math.floor(rng() * cols.length)];
     const k = cfg.boxMin + Math.floor(rng() * (cfg.boxMax - cfg.boxMin + 1));
     let got = 0;
     while (got < k) {
-      const i = antPick(g, W, H, c);
+      const i = bd.pick(c);
       if (i < 0) break;
-      g[i] = -1;
+      bd.remove(i);
       got++; remaining--;
     }
     const last = seq[seq.length - 1];
@@ -470,31 +537,81 @@ function takeGroup(cols, ci, k) {
   return group;
 }
 
+// Tabuleiro das partidas simuladas: guarda as distâncias das formigas e, quando um bloco sai,
+// atualiza só o que mudou. Mesmo resultado de antPick/visibleList, muito mais rápido.
+function simBoard(g, W, H) {
+  const GW = W + 2, N = GW * (H + 2);
+  const { dist } = antBFS(g, W, H, Math.floor(GW / 2), H + 1);
+  const walk = new Uint8Array(N), q = [];
+  for (let y = 0; y < H + 2; y++) for (let x = 0; x < GW; x++)
+    walk[y * GW + x] = x === 0 || y === 0 || x === GW - 1 || y === H + 1 || g[(y - 1) * W + x - 1] < 0 ? 1 : 0;
+  // menor distância até um vizinho livre do bloco (-1 = ninguém alcança)
+  const near = n => {
+    let m = -1, d;
+    if ((d = dist[n + GW]) >= 0) m = d;
+    if ((d = dist[n - 1]) >= 0 && (m < 0 || d < m)) m = d;
+    if ((d = dist[n + 1]) >= 0 && (m < 0 || d < m)) m = d;
+    if ((d = dist[n - GW]) >= 0 && (m < 0 || d < m)) m = d;
+    return m;
+  };
+  return {
+    pick(c) {
+      for (let y = H - 1; y >= 0; y--) {
+        let best = -1, bestD = 1e9;
+        for (let x = 0, i = y * W, n = (y + 1) * GW + 1; x < W; x++, i++, n++) {
+          if (g[i] !== c) continue;
+          const d = near(n);
+          if (d >= 0 && d < bestD) { best = i; bestD = d; }
+        }
+        if (best >= 0) return best;
+      }
+      return -1;
+    },
+    remove(i) {
+      g[i] = -1;
+      const n0 = ((i / W | 0) + 1) * GW + i % W + 1;
+      walk[n0] = 1;
+      const d0 = near(n0);
+      if (d0 < 0) return;
+      dist[n0] = d0 + 1; q.length = 0; q.push(n0);
+      for (let h = 0; h < q.length; h++) {
+        const n = q[h], x = n % GW, y = n / GW | 0, d = dist[n] + 1;
+        const go = m => { if (walk[m] && (dist[m] < 0 || dist[m] > d)) { dist[m] = d; q.push(m); } };
+        if (y > 0) go(n - GW); if (x > 0) go(n - 1); if (x < GW - 1) go(n + 1); if (y <= H) go(n + GW);
+      }
+    },
+    colors() {
+      const out = new Set();
+      for (let i = 0; i < W * H; i++) if (g[i] >= 0 && !out.has(g[i]) && near(((i / W | 0) + 1) * GW + i % W + 1) >= 0) out.add(g[i]);
+      return out;
+    },
+  };
+}
+
 // Jogador "esperto" simplificado: usa caixas cuja cor está visível; se não houver,
 // estaciona a da frente. Se ele resolve com `slots` vagas, a fase é justa.
 function greedySolve(grid, W, H, columns, slots) {
   const g = grid.slice();
   const cols = columns.map(c => c.map(b => ({ ...b })));
+  const bd = simBoard(g, W, H);
   let sl = [], remaining = 0;
   for (const v of g) if (v >= 0) remaining++;
   for (let guard = 0; guard < 10000; guard++) {
-    let vis = visibleList(g, W, H);
     let progress = true;
     while (progress) {
       progress = false;
       for (const s of sl) {
         while (s.count > 0) {
           // mesma regra das formigas do jogo (fileira mais baixa, depois a mais perto)
-          const i = antPick(g, W, H, s.color);
+          const i = bd.pick(s.color);
           if (i < 0) break;
-          g[i] = -1; s.count--; remaining--; progress = true;
+          bd.remove(i); s.count--; remaining--; progress = true;
         }
       }
       sl = keepSlots(sl);
     }
     if (remaining === 0) return true;
-    vis = visibleList(g, W, H);
-    const visC = new Set(vis.map(i => g[i]));
+    const visC = bd.colors();
     const size = ci => groupSize(cols, cols[ci][0]);
     const fronts = [];
     cols.forEach((c, ci) => { if (c.length && groupReady(cols, c[0]) && sl.length + size(ci) <= slots) fronts.push(ci); });
@@ -508,28 +625,28 @@ function greedySolve(grid, W, H, columns, slots) {
 
 // Partida simulada de um jogador "médio": com chance `smart` escolhe uma caixa cuja cor
 // está visível; senão escolhe qualquer uma da frente. Devolve true se venceu.
-function simPlay(grid, W, H, columns, slots, smart, rng) {
+function simPlay(grid, W, H, columns, slots, smart, rng, out) {
   const g = grid.slice();
   const cols = columns.map(c => c.map(b => ({ ...b })));
+  const bd = simBoard(g, W, H);
   let sl = [], rem = 0;
   for (const v of g) if (v >= 0) rem++;
   for (let guard = 0; guard < 5000; guard++) {
-    let vis = visibleList(g, W, H), prog = true;
+    let prog = true;
     while (prog) {
       prog = false;
       for (const b of sl) while (b.count > 0) {
-        const i = antPick(g, W, H, b.color);
+        const i = bd.pick(b.color);
         if (i < 0) break;
-        g[i] = -1; b.count--; rem--; prog = true;
+        bd.remove(i); b.count--; rem--; prog = true;
       }
       sl = keepSlots(sl);
     }
     if (rem === 0) return true;
-    vis = visibleList(g, W, H);
     const fr = [];
     cols.forEach((c, i) => { if (c.length && groupReady(cols, c[0]) && sl.length + groupSize(cols, c[0]) <= slots) fr.push(i); });
-    if (!fr.length) return false;
-    const visC = new Set(vis.map(i => g[i]));
+    if (!fr.length) { if (out) out.rem = rem; return false; }
+    const visC = bd.colors();
     const good = fr.filter(i => visC.has(cols[i][0].color));
     const pool = good.length && rng() < smart ? good : fr;
     sl.push(...takeGroup(cols, pool[Math.floor(rng() * pool.length)], 0));
@@ -540,7 +657,9 @@ function simPlay(grid, W, H, columns, slots, smart, rng) {
 // Monta uma fila candidata: ordem da solução embaralhada (disorder) + grupos de caixas
 // ligadas (2 a groupMax), espalhados pela fila — às vezes um no começo e outro bem no fundo.
 function makeCandidate(seq, rng, cfg, d, linkRate) {
-  const order = seq.map((b, i) => ({ b, k: i + rng() * d })).sort((a, b) => a.k - b.k)
+  // muito difíceis: começo quase na ordem da solução e fim bem bagunçado, para travar perto de acabar
+  const w = i => { if (!cfg.late) return 1; const f = i / seq.length; return f < 0.6 ? 0 : (f - 0.6) / 0.4 * cfg.late; };
+  const order = seq.map((b, i) => ({ b, k: i + rng() * d * w(i) })).sort((a, b) => a.k - b.k)
     .map((o, id) => ({ ...o.b, id, group: null, hidden: false }));
   const C = cfg.columns;
   const columns = Array.from({ length: C }, () => []);
@@ -555,7 +674,8 @@ function makeCandidate(seq, rng, cfg, d, linkRate) {
   const diag = new Set();   // degraus diagonais já usados: "fileira,coluna da esquerda"
   for (let tries = 0; want > 1 && tries < 300; tries++) {
     const size = Math.min(want, 2 + Math.floor(rng() * (maxG - 1)));
-    const first = Math.floor(rng() * Math.min(order.length, Math.max(4, order.length * 0.5)));
+    const half = Math.min(order.length, Math.max(4, order.length * 0.5));
+    const first = Math.floor(rng() * half + (cfg.late ? order.length - half : 0));
     if (order[first].group != null) continue;
     const dir = rng() < 0.5 ? -1 : 1;
     const picks = [first], steps = [];
@@ -582,13 +702,73 @@ function makeCandidate(seq, rng, cfg, d, linkRate) {
   return columns;
 }
 
+// Muito difíceis: experimenta filas com níveis variados de bagunça (a maior parte no fim) e fica
+// com a que mais se aproxima da vitória planejada E faz a pessoa travar com quase tudo pintado.
+// Se sai fácil demais, aperta as vagas: 4 (ligadas só em dupla) e depois 3 (sem ligadas).
+function buildBossColumns(grid, W, H, rng, cfg, slots, seq) {
+  const base = Math.min(slots, cfg.base || slots);
+  let best = null;
+  for (const [sl, gm] of [[slots, cfg.groupMax || 2], [4, 2], [3, 0]]) {
+    if (sl < base || (best && sl >= slots)) continue;
+    const b = searchBoss(grid, W, H, rng, { ...cfg, slots: sl, groupMax: gm, links: gm ? cfg.links : 0 }, sl, seq);
+    // só vale se as ligadas da fila pedem mesmo essas vagas (o jogo dá: base ou maior grupo + 2)
+    if (b && (!best || b.err < best.err)) best = b;
+    if (best && best.rate <= BOSS.ok) break;
+  }
+  if (!best) best = { columns: makeCandidate(seq, rng, cfg, 0, 0), rate: NaN, d: 0 };
+  best.columns.forEach(col => col.forEach((b, k) => { b.hidden = k > 0 && b.group == null && rng() < cfg.hidden; }));
+  return { columns: best.columns, disorder: best.d, rate: best.rate, target: BOSS.target, ms: 0 };
+}
+function searchBoss(grid, W, H, rng, cfg, maxSlots, seq) {
+  const base = Math.min(maxSlots, cfg.base || maxSlots);
+  let total = 0, best = null;
+  for (const v of grid) if (v >= 0) total++;
+  const slotsOf = columns => {
+    const n = {}; let m = 0;
+    for (const c of columns) for (const b of c) if (b.group != null) m = Math.max(m, n[b.group] = (n[b.group] || 0) + 1);
+    return Math.max(base, m ? m + 2 : 0);
+  };
+  const play = (columns, slots, N, r) => {
+    const out = {};
+    for (let k = 0; k < N; k++) { r.n++; if (simPlay(grid, W, H, columns, slots, 0.7, rng, out)) r.wins++; else r.left += out.rem / total; }
+    r.err = Math.abs(r.wins / r.n - (cfg.target || BOSS.target)) * BOSS.w + (r.wins < r.n ? Math.max(0, r.left / (r.n - r.wins) - 0.1) : 1);
+  };
+  const consider = (columns, d) => {
+    const slots = slotsOf(columns);
+    if (!greedySolve(grid, W, H, columns, slots)) return;        // tem que ter solução
+    const r = { n: 0, wins: 0, left: 0, err: 0 };
+    play(columns, slots, 8, r);
+    if (best && r.err > best.err + 0.15) return;
+    play(columns, slots, 40, r);                                        // promissora: confirma com mais partidas
+    if (!best || r.err < best.err) best = { columns, err: r.err, rate: r.wins / r.n, d };
+  };
+  for (let t = 0; t < BOSS.tries; t++) {
+    const d = seq.length * 0.03 * Math.pow(2, rng() * 5) * cfg.disorder;
+    consider(makeCandidate(seq, rng, cfg, d, cfg.links * rng() * 1.3), d);
+  }
+  if (!best) return null;
+  // depois troca caixas soltas do fim da fila e guarda cada troca que melhora
+  for (let t = 0; t < BOSS.swaps && best.err > 0.1; t++) {
+    const cols = best.columns.map(c => c.map(b => ({ ...b }))), tail = [];
+    for (const c of cols) c.forEach((b, k) => { if (b.group == null && k >= c.length * BOSS.from) tail.push(b); });
+    if (tail.length < 4) break;
+    for (let n = 1 + Math.floor(rng() * 5); n > 0; n--) {
+      const a = tail[Math.floor(rng() * tail.length)], b = tail[Math.floor(rng() * tail.length)];
+      [a.color, b.color] = [b.color, a.color]; [a.count, b.count] = [b.count, a.count];
+    }
+    consider(cols, best.d);
+  }
+  return best;
+}
+
 // Gera várias filas que têm solução, joga cada uma algumas vezes como um jogador
 // médio e escolhe a que mais se aproxima da taxa de vitória planejada para a fase.
 function buildColumns(grid, W, H, rng, cfg, slots) {
   slots = cfg.slots || slots;
   const seq = buildBoxes(grid, W, H, rng, cfg);
+  if (cfg.late) return buildBossColumns(grid, W, H, rng, cfg, slots, seq);
   const target = Math.max(0.2, 1 - 0.8 * (cfg.D || 0));   // vitória esperada do jogador médio
-  const t0 = Date.now(), budget = 450;   // a garantia de verdade vem da partida de teste no jogo
+  const t0 = Date.now(), maxTries = 14;   // limite por tentativas, nunca por tempo: a fila tem que sair igual em todo aparelho
   let d = cfg.disorder * seq.length, linkRate = cfg.links;
   let best = null;
   for (let attempt = 0; attempt < 80; attempt++) {
@@ -603,9 +783,9 @@ function buildColumns(grid, W, H, rng, cfg, slots) {
       for (let k = 0; k < N; k++) if (simPlay(grid, W, H, columns, slots, 0.7, rng)) wins++;
       const err = Math.abs(wins / N - target);
       if (!best || err < best.err) best = { columns, err, rate: wins / N, d };
-      if (err <= 0.17 || Date.now() - t0 > budget || trivial) break;
+      if (err <= 0.17 || attempt >= maxTries || trivial) break;
       // fácil demais -> bagunça mais; difícil demais -> bagunça menos
-      if (wins / N > target) { d = d * 1.6 + 2; linkRate = Math.min(0.22, linkRate + 0.03); }
+      if (wins / N > target) { d = d * 1.6 + 2; if (cfg.links > 0) linkRate = Math.min(0.22, linkRate + 0.03); }
       else { d = Math.max(0, d * 0.75 - 0.5); linkRate *= 0.7; }
     } else {
       if (attempt % 3 === 2) { d = Math.max(0, d * 0.85 - 0.5); linkRate *= 0.8; if (attempt > 30) linkRate = 0; }
@@ -626,6 +806,8 @@ function buildColumns(grid, W, H, rng, cfg, slots) {
 //  Ex.: "a12hg3.4 7,..." -> caixas separadas por '.', colunas por ','.
 // ------------------------------------------------------------
 function levelHash(rows, slots) {
+  // a impressão digital usa sempre a margem antiga de 2 casas (as fases prontas foram feitas assim)
+  for (let k = LEVEL_PAD; k < 2; k++) { const b = '.'.repeat(rows[0].length + 2); rows = [b, ...rows.map(r => '.' + r + '.'), b]; }
   let h = 2166136261 >>> 0;
   const s = rows.join('/') + '#' + slots;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }

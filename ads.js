@@ -135,5 +135,15 @@ const Ads = (() => {
     return true;
   }
 
-  return { CONFIG, showRewarded, maybeInterstitial, stats };
+  // anúncio obrigatório ao perder (a regra de quando mostrar fica no jogo); respeita um intervalo mínimo
+  async function forceInterstitial(pl, minGap) {
+    if (Date.now() - lastAdAt < minGap) return false;
+    track(pl, 'intersticial');
+    await provider().show('interstitial', pl);
+    lastAdAt = Date.now();
+    return true;
+  }
+  const canForce = minGap => Date.now() - lastAdAt >= minGap;
+
+  return { CONFIG, showRewarded, maybeInterstitial, forceInterstitial, canForce, stats };
 })();

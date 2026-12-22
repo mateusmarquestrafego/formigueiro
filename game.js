@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
 
   const BASE_SLOTS = 5, MAX_SLOTS = 9;   // vagas da fase vêm do gerador (5 a 7); até +2 extras
-  const WIN_COINS = 20;
+  const WIN_COINS = 10;
   const MAX_LIVES = 5, LIFE_REGEN_MS = 20 * 60 * 1000;
   const ANT_SPEED = 4.5;       // células por segundo (o quadro tem mais casas, então anda um pouco mais rápido)
   const SPAWN_GAP = 0.55;      // segundos entre uma formiga e outra saindo da caixa
@@ -16,11 +16,11 @@
   const AUTO_MULT = 4;         // fila vazia: acelera sozinho até o fim
   const TURBO_MS = 5 * 60 * 1000;
   const turboLeft = () => Math.max(0, (save.fastUntil || 0) - Date.now());
-  const PRICES = { shuffle: 90, slot: 300, grab: 480, vacuum: 700 };
+  const PRICES = LOJA.poder;     // preços no topo de loja.js
   const BOOSTER_NAMES = { grab: 'Gancho', vacuum: 'Ímã', slot: 'Vaga extra', shuffle: 'Embaralhar' };
   const SAVE_KEY = 'formigueiro_save_v1';
   const DEFAULT_SAVE = {
-    level: 1, coins: 100, boosters: { grab: 1, vacuum: 1, slot: 1, shuffle: 1 },
+    level: 1, coins: 100, boosters: { grab: 0, vacuum: 0, slot: 0, shuffle: 0 },   // cada poder chega na sua fase (ver TUT)
     lives: MAX_LIVES, livesAt: 0, sound: true, music: true, speed: 1, tutorialDone: false,
   };
 
@@ -35,9 +35,11 @@
       return { ...DEFAULT_SAVE, ...s, boosters: { ...DEFAULT_SAVE.boosters, ...(s.boosters || {}) } };
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_SAVE)); }
   }
-  function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); refreshHud(); }
+  let frozen = false;      // trocando pelo progresso da conta: nada mais grava até recarregar
+  function persist() { if (frozen) return; localStorage.setItem(SAVE_KEY, JSON.stringify(save)); refreshHud(); }
 
   let S = null;          // estado da fase
+  let noQueen = false;   // testes das fases: sem a vaga extra da Rainha
   const L = {};          // layout
   let DPR = 1, CW = 0, CH = 0;
 
@@ -51,20 +53,54 @@
     }
     if (changed) persist();
   }
+  // sequência de vitórias: cada vitória soma +0,25× nas moedas (até 3×); perder uma vida zera
+  const STREAK_STEP = 0.25, STREAK_MAX = 8;            // 1 + 8 × 0,25 = 3×
+  const streakMult = (n = save.streak || 0) => 1 + Math.min(STREAK_MAX, n) * STREAK_STEP;
+  const fmtMult = m => '×' + m.toFixed(2).replace(/0$/, '').replace(/\.0$/, '').replace('.', ',');
+  // perder uma vida zera a sequência (e libera a oferta de recuperar por vídeo, 1 vez por sequência)
+  let recoverPending = 0;
   function loseLife() {
-    if (save.lives >= MAX_LIVES) save.livesAt = Date.now() + LIFE_REGEN_MS;
-    save.lives = Math.max(0, save.lives - 1);
+    statAdd('l');
+    msLose();
+    save.winAds = 0;   // conta do vídeo por vitórias seguidas
+    const prev = save.streak || 0;
+    save.streak = 0; save.midLevel = false;
+    if (prev >= 1 && !save.streakRecUsed) recoverPending = prev;
+    if (!Loja.infLives()) {
+      if (save.lives >= MAX_LIVES) save.livesAt = Date.now() + LIFE_REGEN_MS;
+      save.lives = Math.max(0, save.lives - 1);
+    }
     persist();
+  }
+  function offerRecover() {
+    if (!recoverPending) return;
+    const v = recoverPending; recoverPending = 0;
+    showModal({
+      title: 'Sequência perdida 😢',
+      text: `Sua sequência ${fmtMult(streakMult(v))} acabou. Assista um vídeo e ela volta de onde parou.`,
+      buttons: [
+        { label: '📺 Recuperar sequência', cls: 'ad', onClick: async () => {
+          hideModal();
+          if (await ad('recuperar_sequencia')) {
+            save.streak = v; save.streakRecUsed = true; persist(); refreshHud();
+            toast('Sequência ' + fmtMult(streakMult(v)) + ' recuperada!', 1800);
+          }
+        } },
+        { label: 'Agora não', cls: 'ghost', onClick: hideModal },
+      ],
+    });
   }
   function fmtTime(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
+  const fmtLong = ms => ms >= 3600e3 ? Math.floor(ms / 3600e3) + 'h' + String(Math.floor(ms / 60000) % 60).padStart(2, '0') : fmtTime(ms);
+
   // entra numa fase só se tiver vida
   function playLevel(n) {
     tickLives();
-    if (save.lives > 0) { goGame(n); return; }
+    if (save.lives > 0 || Loja.infLives()) { goGame(n); return; }
     if (S) S.state = 'nolives';
     showModal({
       title: 'Sem vidas ❤️',
@@ -75,6 +111,9 @@
           if (await ad('sem_vidas')) { save.lives++; if (save.lives >= MAX_LIVES) save.livesAt = 0; persist(); startLevel(n); }
           else playLevel(n);
         } },
+        { html: `Encher vidas · ${Loja.mel}${LOJA.encherVidas}`, onClick: () => { hideModal(); Loja.buyLives(0, true, () => playLevel(n), () => playLevel(n)); } },
+        { html: `1 hora infinita · ${Loja.mel}${LOJA.vidaHora}`, onClick: () => { hideModal(); Loja.buyLives(1, true, () => playLevel(n), () => playLevel(n)); } },
+        ...Social.lifeButtons(),
         { label: 'Esperar', cls: 'ghost', onClick: () => { hideModal(); if (screen === 'game') goHub(); } },
       ],
     });
@@ -112,7 +151,8 @@
       return { x, y, dir };
     });
     const holeX = Math.floor(GW / 2);
-    const holeIdx = ringCells.findIndex(c => c.y === 0 && c.x === holeX);
+    // formigueiro no canto de cima à esquerda (sobra mais espaço para o desenho)
+    const holeIdx = ringCells.findIndex(c => c.y === 0 && c.x === 0);
     // entrada das formigas: meio da borda de baixo (cada uma escolhe o lado mais curto)
     const entryIdx = ringCells.findIndex(c => c.y === GH - 1 && c.x === holeX);
 
@@ -142,7 +182,7 @@
         const links = t >= 2 ? 0 : t === 1 ? cfg.links * 0.5 : cfg.links;
         // grupos ligados precisam de folga: grupo de N caixas pede N + 2 vagas vazias
         const room = links > 0 ? Math.min(7, Math.max(ns, (cfg.groupMax || 2) + 2)) : ns;
-        const c2 = { ...cfg, slots: room, disorder: cfg.disorder * Math.pow(0.55, t), links };
+        const c2 = { ...cfg, slots: room, base: ns, disorder: cfg.disorder * Math.pow(0.55, t), links };
         columns = buildColumns(grid, W, H, cfg.rng, c2, room).columns;
         use = Math.min(7, Math.max(ns, biggestGroup(columns) + 2));
         verified = dryRunWins(mk(columns.map(c => c.map(b => ({ ...b }))), grid.slice(), use));
@@ -152,13 +192,26 @@
     }
     S = prev;
     S = mk(columns, grid, use);
+    S.ch = curCh && curCh.n === n ? curCh : null;
+    S.dd = !S.ch && curDay && curDay.n === n ? curDay : null;      // desafio do dia (eventos.js)
+    S.x1 = curX1 && curX1.l === n ? curX1 : null;      // x1 ao vivo (x1.js)
+    if (S.ch || S.x1) S.maxSlots = S.slots.length;      // desafio: sem vaga extra
+    S.queen = !S.ch && !S.x1 && !noQueen && Loja.queenSlot() && S.slots.length < MAX_SLOTS;      // Passe Rainha: começa com +1 vaga
+    if (S.queen) { S.slots.push(null); S.maxSlots = Math.min(MAX_SLOTS, S.maxSlots + 1); }
+    document.body.classList.toggle('desafio', !!S.ch); document.body.classList.toggle('emx1p', !!S.x1); $('#x1hud').hidden = $('#x1pe').hidden = !S.x1;
     S.grid0 = grid.slice();          // desenho completo (reaparece na vitória)
     S.intro = 0;                     // animação de entrada (fileiras de cubos caindo no pano)
     hideModal(); setMode(null); layout(); refreshHud();
+    if (recoverPending && !S.x1) setTimeout(() => { if (screen === 'game' && $('#modal').hidden) offerRecover(); }, 900);
     S.columns.forEach((col, c) => { col.ax = CW + 30 + c * 50; });   // colunas entram deslizando
     sfx('levelStart');
-    if (n === 1 && !save.tutorialDone) toast('Toque numa caixa: as formigas buscam o cubo da mesma cor mais perto e levam até o buraco!', 4500);
-    else if (cfg.name) toast(cfg.name, 1500);
+    if (S.ch) { toast(S.ch.solo ? 'Sem ajuda: faça o seu melhor tempo!' : 'Vença em menos de ' + fmtClock(S.ch.t), 1900); return; }
+    if (S.x1) return;
+    if (S.dd) { toast('Extrema 🔥 ' + cfg.name, 1700); return; }
+    startTut(n);
+    if (isBoss(n)) toast('Muito difícil 🔥 moedas em dobro', 1900);
+    else if (cfg.name && n !== 1) toast(cfg.name, 1500);
+    offerGift();
   }
 
   // maior grupo de caixas ligadas da fila (0 se não há ligadas)
@@ -175,7 +228,9 @@
     const keep = S;
     S = st; S.dry = true;
     try {
-      layout();   // posições e velocidades dependem do layout (mesma conta do jogo)
+      layout();
+      // medidas fixas na partida de teste: o tamanho da tela não pode mudar a fase gerada
+      L.cs = 12; L.bx = 40; L.by = 40; L.bw = 12 * S.GW; L.bh = 12 * S.GH;
       for (let step = 0; step < 30000 && S.state === 'play'; step++) {
         update(0.15);
         if (S.state !== 'play') break;
@@ -227,6 +282,7 @@
       toast(need > 1 ? `Essas ${need} caixas estão ligadas: precisam de ${need} vagas livres!` : 'Sem vagas livres!', 1600);
       return false;
     }
+    if (!S.dry && !S.ch && !S.dd && !S.x1 && !save.midLevel) { save.midLevel = true; persist(); }   // fase começada (sair agora = desistir)
     // grupo vai para vagas vizinhas; se as vagas livres estão separadas, as caixas que já
     // estão nas vagas deslizam para a esquerda (na mesma ordem) e abrem espaço seguido
     const run = () => {
@@ -296,7 +352,7 @@
     S.ants = S.ants.filter(a => a.c !== c);
     for (const t of [...S.reserved]) if (S.grid[t] < 0) S.reserved.delete(t);
     S.dirty = true; S.boardDirty = true;
-    save.boosters.vacuum--; persist();
+    save.boosters.vacuum--; msPower(); persist();
     setMode(null); sfx('win');
   }
 
@@ -523,6 +579,8 @@
   function deliver(box) {
     box.count--;
     if (S.dry) return;
+    msEvent('block');
+    if (box.count === 0) { msEvent('box', colorFam(S.colors[box.color])); persist(); }
     if (box.count === 0) sfx('boxDone');
     else if (S.t - lastDeliver > 0.07) { sfx('deliver'); lastDeliver = S.t; }
   }
@@ -543,10 +601,12 @@
     });
     for (const s of S.slots) if (s && s.slide) { s.slide *= Math.max(0, 1 - dt * 9); if (Math.abs(s.slide) < 0.5) s.slide = 0; }
     if (S.state !== 'play' || S.paused) return;
+    if (!S.dry) Hoje.tempo(dt, S);
     // velocidade única; o jogo rápido vem de vídeo (5 min);
     // quando todas as caixas já saíram da fila, vai sozinho para o máximo
     S.auto = S.columns.every(c => !c.length);
-    dt *= (S.auto ? AUTO_MULT : turboLeft() > 0 ? FAST_MULT : 1) * NORMAL_MULT;
+    dt *= (S.auto ? AUTO_MULT : turboLeft() > 0 && !S.ch && !S.x1 ? FAST_MULT : 1) * NORMAL_MULT;
+    S.clk = (S.clk || 0) + dt / NORMAL_MULT;      // tempo da fase no ritmo normal (2x não dá vantagem)
     if (S.dirty) recompute();
 
     for (let i = 0; i < S.slots.length; i++) {
@@ -588,9 +648,26 @@
   // ================= VITÓRIA / DERROTA =================
   function win() {
     if (S.dry) { S.state = 'won'; return; }
+    if (S.x1) { X1.limpou(); return; }
+    S.time = Math.round(S.clk * 1000); S.helped = !!(S.power || S.conts || S.queen);
+    if (S.dd) { S.state = 'won'; S.winT = 0; setMode(null); sfx('win'); Sound.duck(3.5); confettiBurst(180); const st = S; setTimeout(() => { if (S === st) Eventos.dayEnd(st.dd, 100, st.helped ? null : st.time); }, 1500); return; }
+    S.newRec = !S.helped && setRecord(S.n, S.time, true);
+    if (S.ch) { S.state = 'won'; S.winT = 0; sfx('win'); Sound.duck(3.5); confettiBurst(140); setTimeout(() => showChResult(), 1400); return; }
     S.state = 'won'; S.winT = 0; setMode(null);
     sfx('win'); Sound.duck(3.5);
-    save.level = S.n + 1; save.coins += WIN_COINS; coinHold = WIN_COINS; persist();
+    // paga com o multiplicador atual (1ª vitória = ×1) e só depois a sequência sobe
+    S.winMult = streakMult(); S.winBase = WIN_COINS * (isBoss(S.n) ? 2 : 1); S.winCoins = Math.round(S.winBase * S.winMult);
+    S.pts = Social.win(S.n, Math.min(STREAK_MAX, save.streak || 0), S.cfg.D);
+    save.fails = null;
+    save.streak = Math.min(STREAK_MAX, (save.streak || 0) + 1);
+    save.maxStreak = Math.max(save.maxStreak || 0, save.streak);
+    save.streakRecUsed = false; save.midLevel = false;
+    statAdd('w'); syncSoon();
+    S.mig = Eventos.win(S.cfg.D);
+    S.leaves = isBoss(S.n) ? LOJA.folhas.muitoDificil : LOJA.folhas.vitoria; Loja.leaves(S.leaves);
+    Hoje.add('w');
+    msEvent('win', { hard: S.cfg.D >= 0.6, power: !!S.power });
+    save.level = S.n + 1; save.coins += S.winCoins; coinHold = S.winCoins; persist();
     // o desenho completo reaparece no pano (ver draw) e chove confete
     confettiBurst(140);
     setTimeout(showWinCard, 1500);
@@ -598,7 +675,10 @@
   function showWinCard() {
     if (screen !== 'game') return;
     $('#winName').textContent = S.cfg.name || 'Fase ' + S.n;
-    $('#winDouble').disabled = false;
+    $('#winLeaf').innerHTML = Loja.leaf + '+' + (S.leaves || 0);
+    $('#winMig').hidden = !S.mig; $('#winMig').innerHTML = Eventos.MIG + '+' + S.mig;
+    $('#winPts').hidden = !Online.on; $('#winPts').innerHTML = Loja.img('trofeu') + '+' + (S.pts || 0);
+    paintTimes($('#winTime'), S); showTop(S.n, S.helped ? 0 : S.time);
     // álbum da coleção onde este desenho entrou
     const catId = levelCollection(S.n), cat = COLLECTIONS.find(c => c.id === catId);
     const albums = collectionAlbums(catId, collectionIndex().byCat.get(catId));
@@ -612,11 +692,30 @@
     drawWinArt();
     setTimeout(() => { bar.style.transition = ''; bar.style.width = (got / al.length * 100) + '%'; }, 1000);
     setTimeout(() => sfx('star'), 450); setTimeout(() => sfx('star'), 700);
-    countUp($('#winCoins'), WIN_COINS, 900);
+    // moedas: conta a base; se tiver bônus, a etiqueta aparece, voa para o número e soma
+    const coinsEl = $('#winCoins'), pill = $('#winBonus'), stk = $('#winStreak');
+    const base = S.winBase, total = S.winCoins, bonus = total - base, n = save.streak;
+    const id = ++winAnimId, later = (ms, fn) => setTimeout(() => { if (id === winAnimId) fn(); }, ms);
+    pill.hidden = true; pill.className = '';
+    paintStreak(stk, n - 1, false);
+    // etiquetas que somam, uma de cada vez: fase muito difícil (dobro) e bônus da sequência
+    const steps = [];
+    if (isBoss(S.n)) steps.push([`🔥 Em dobro +${base - WIN_COINS}`, WIN_COINS, base]);
+    if (bonus > 0) steps.push([`Bônus ${fmtMult(S.winMult)} +${bonus}`, base, total]);
+    countUp(coinsEl, steps.length ? steps[0][1] : base, 900);
+    let at = 1650;
+    for (const [txt, from, to] of steps) {
+      later(at, () => { pill.textContent = txt; pill.hidden = false; pill.className = 'pop'; sfx('star'); });
+      later(at + 700, () => { pill.className = 'fly'; });
+      later(at + 1000, () => { pill.hidden = true; countUp(coinsEl, to, 0, from); coinsEl.parentElement.classList.remove('boost'); void coinsEl.offsetWidth; coinsEl.parentElement.classList.add('boost'); });
+      at += 1550;
+    }
+    later(at, () => { paintStreak(stk, n, true); sfx('star'); });
   }
+  let winAnimId = 0;
   // o desenho concluído, emoldurado (cubos com um fio de vão, como no pano)
   function drawWinArt() {
-    const cfg = S.cfg, rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+    const cfg = S.cfg, rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const w = rows[0].length, h = rows.length;
     const st = $('#winStage').getBoundingClientRect();
     const maxW = Math.min(st.width - 70, 280), maxH = st.height - 120;     // moldura + plaquinha + folga
@@ -630,18 +729,28 @@
     const gap = cell >= 4 ? px * 0.1 : 0;
     rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = cfg.pal[r[x]] || COLORS[r[x]]; c.fillRect(x * px, y * px, px - gap, px - gap); } });
   }
-  function countUp(el, to, delay) {
-    el.textContent = '+0';
+  function countUp(el, to, delay, from = 0) {
+    el.textContent = '+' + from;
     setTimeout(() => {
-      let v = 0;
-      const step = Math.max(1, Math.round(to / 10));
+      let v = from;
+      const step = Math.max(1, Math.round((to - from) / 10));
       const id = setInterval(() => { v = Math.min(to, v + step); el.textContent = '+' + v; sfx('coin'); if (v >= to) clearInterval(id); }, 55);
     }, delay);
+  }
+  // barra da sequência: 8 gomos; `grow` anima o gomo novo (tela de vitória)
+  function paintStreak(el, n, grow, hub) {
+    n = Math.max(0, Math.min(STREAK_MAX, n));
+    const max = n >= STREAK_MAX, m = fmtMult(streakMult(n));
+    const lbl = hub ? 'Sequência de vitórias' : max ? 'Sequência no máximo!' : 'Próxima vitória';
+    el.innerHTML = `<span class="stk-top"><span class="stk-lbl">${lbl}</span><span class="stk-mult">${m}</span></span>` +
+      '<span class="stk-bar">' + Array.from({ length: STREAK_MAX }, (_, i) =>
+        `<i class="${i < n ? 'on' : ''}${grow && i === n - 1 ? ' new' : ''}"></i>`).join('') + '</span>';
+    el.classList.toggle('max', max);
   }
   // moedas voando da tela até o contador (cosmético: o saldo já foi somado)
   let coinHold = 0;
   function flyCoins(fromEl, n, done) {
-    const target = $(screen === 'game' ? '#coins' : '#hubCoins');
+    const target = X1.wallet() || Hoje.wallet() || Social.wallet() || Loja.wallet() || $(!$('#col').hidden ? '#colCoins' : screen === 'game' ? '#coins' : '#hubCoins');
     const a = fromEl.getBoundingClientRect(), b = target.getBoundingClientRect();
     for (let i = 0; i < n; i++) {
       const c = document.createElement('div');
@@ -657,14 +766,6 @@
     }
     setTimeout(() => { coinHold = 0; refreshHud(); if (done) done(); }, 800 + n * 45);
   }
-  $('#winDouble').addEventListener('click', async () => {
-    sfx('tap');
-    $('#winDouble').disabled = true;
-    if (await ad('win_dobrar_moedas')) {
-      save.coins += WIN_COINS; coinHold += WIN_COINS; persist();
-      countUp($('#winCoins'), WIN_COINS * 2, 0);
-    }
-  });
   $('#winNext').addEventListener('click', () => {
     sfx('tap');
     $('#winNext').disabled = true;
@@ -673,15 +774,40 @@
 
   async function nextLevel() {
     hideModal();
-    await Ads.maybeInterstitial('fim_de_fase', S.n);
+    await winAd(S.n);
     goHub(true);
   }
 
+  // vídeo obrigatório ao perder: fases 1–9 a cada 3 derrotas, 10–19 a cada 2, 20+ toda derrota.
+  // As derrotas se acumulam entre fases. Não aparece até 1 min depois de qualquer vídeo
+  // (inclusive um opcional que a pessoa acabou de ver). Quem comprar "Sem anúncios" não vê.
+  const LOSE_AD_GAP = 60000;
+  // vídeo depois de vencer: a cada 3 vitórias seguidas, da fase 5 em diante (derrota zera a conta)
+  const WIN_AD_EVERY = 3, WIN_AD_FROM = 5;
+  async function winAd(n) {
+    if (Loja.noAds()) return;
+    save.winAds = (save.winAds || 0) + 1; persist();
+    if (n < WIN_AD_FROM || save.winAds < WIN_AD_EVERY) return;
+    if (await Ads.forceInterstitial('vitorias_seguidas', LOSE_AD_GAP)) { save.winAds = 0; persist(); }
+  }
+  const loseAdEvery = n => n <= 9 ? 3 : n <= 19 ? 2 : 1;
+  const loseAdNext = n => !Loja.noAds() && (save.loseAds || 0) + 1 >= loseAdEvery(n) && Ads.canForce(LOSE_AD_GAP);
+  async function loseAd(n) {
+    if (Loja.noAds()) return;
+    save.loseAds = (save.loseAds || 0) + 1; persist();
+    if (save.loseAds < loseAdEvery(n)) return;
+    if (await Ads.forceInterstitial('perdeu', LOSE_AD_GAP)) { save.loseAds = 0; persist(); }
+  }
   function lose() {
     if (S.dry) { S.state = 'lost'; return; }
+    if (S.x1) { X1.travou(); return; }
+    if (S.ch) { loseChallenge(); return; }
+    const dia = S.dd;
     S.state = 'lost'; sfx('lose'); Sound.duck(2.5); S.shake = 0.5;
+    const menos = Loja.infLives() ? '' : ' (−1 ❤️)';
     // quanto já foi pintado: anel de progresso no centro do cartão
     const pct = S.total ? Math.floor((1 - S.remaining / S.total) * 100) : 0;
+    if (dia) Eventos.dayEnd(dia, pct, null);
     const ring = document.createElement('div');
     ring.className = 'lose-ring';
     ring.innerHTML = '<div class="lose-in"><b>0%</b><small>pintado</small></div>';
@@ -690,23 +816,38 @@
       extra: ring, cls: 'lose',
       text: (S.remaining <= 150 ? 'Faltam só ' : 'Faltam ') + S.remaining + (S.remaining === 1 ? ' bloco' : ' blocos'),
       buttons: [
-        { label: '📺 Continuar', sub: 'as formigas esvaziam 1 caixa', cls: 'ad', onClick: async () => {
+        S.conts ? { html: `Continuar · ${Loja.mel}${LOJA.continuar}<small>as formigas esvaziam 1 caixa · você tem ${Loja.temMel()}</small>`, cls: 'mel', onClick: () => {
+          hideModal(); const st = S;
+          Loja.pagar(LOJA.continuar, () => { if (S === st && screen === 'game') continueAfterLose(); }, () => { if (S === st && screen === 'game') lose(); });
+        } } : { label: '📺 Continuar grátis', sub: 'as formigas esvaziam 1 caixa', cls: 'ad', onClick: async () => {
           hideModal();
           const st = S;                       // a fase pode ter mudado enquanto o vídeo passava
           const ok = await ad('perdeu_continuar');
           if (S !== st || !S || screen !== 'game') return;
           if (ok) continueAfterLose(); else lose();
         } },
-        { label: `Tentar de novo (−1 ❤️)`, onClick: async () => {
+        ...(dia ? [{ label: 'Tentar de novo', onClick: () => playDay(dia) }, { label: 'Voltar ao desafio', cls: 'ghost', onClick: () => leaveDay() }] : [{ label: 'Tentar de novo' + menos, onClick: async () => {
           hideModal();
-          loseLife();
+          loseLife(); countFail(S.n);
           const n = S.n;
-          await Ads.maybeInterstitial('tentar_de_novo', n);
+          await loseAd(n);
           playLevel(n);
         } },
-        { label: 'Voltar ao início (−1 ❤️)', cls: 'ghost', onClick: () => { hideModal(); loseLife(); goHub(); } },
+        { label: 'Voltar ao início' + menos, cls: 'ghost', onClick: async () => { hideModal(); loseLife(); countFail(S.n); const n = S.n; await loseAd(n); goHub(); } }]),
       ],
     });
+    if (!dia && (save.streak || 0) >= 1) {
+      const w = document.createElement('small'); w.className = 'lose-stk';
+      w.textContent = 'Se desistir, perde a sequência ' + fmtMult(streakMult());
+      $('#modal p').appendChild(w);
+    }
+    // aviso discreto de que vem um intervalo, para o vídeo não chegar de surpresa
+    if (!dia && loseAdNext(S.n)) {
+      const w = document.createElement('small'); w.className = 'lose-ad';
+      w.innerHTML = '🐜 Intervalo rápido · <u>Remover anúncios</u>';
+      w.querySelector('u').onclick = () => { toast('Está na Loja, na tela inicial 🐜', 1800); };
+      $('#modal p').appendChild(w);
+    }
     // o anel enche até a porcentagem
     const t0 = performance.now(), b = ring.querySelector('b');
     const tick = now => {
@@ -723,11 +864,14 @@
   // cima) e a vaga fica livre. Prefere caixa sem ligação; se só houver ligadas, esvazia
   // o grupo inteiro (senão a vaga continuaria presa esperando as parceiras).
   function continueAfterLose() {
+    // sorteio com semente (fase + quantas vezes já continuou): igual para todo mundo
+    S.conts = (S.conts || 0) + 1;
+    const contRng = mulberry32((S.n * 6151 + S.conts * 389 + 2) >>> 0);
     const occ = S.slots.map((s, i) => (s && s.home > 0 ? i : -1)).filter(i => i >= 0);
     const solo = occ.filter(i => S.slots[i].box.group == null);
     const pool = solo.length ? solo : occ;
     if (pool.length) {
-      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const pick = pool[Math.floor(contRng() * pool.length)];
       const g = S.slots[pick].box.group;
       const targets = g == null ? [pick] : occ.filter(i => S.slots[i].box.group === g);
       for (const i of targets) emptySlotBox(i);
@@ -758,18 +902,20 @@
 
   async function ad(placement) {
     if (S) S.paused = true;
-    try { return await Ads.showRewarded(placement); }
+    try { const ok = await Ads.showRewarded(placement); if (ok) { statAdd('v'); Hoje.video(); } return ok; }
     finally { if (S) S.paused = false; }
   }
 
   // ================= BOOSTERS =================
   function useBooster(kind) {
-    if (!S || S.state !== 'play') return;
+    if (!S || S.state !== 'play' || S.ch || S.x1) return;
+    if (powerLocked(kind)) { sfx('err'); toast(BOOSTER_NAMES[kind] + ': libera na fase ' + POWER_AT[kind] + ' 🔒', 1400); return; }
+    closeTut();
     if (S.mode === kind) { setMode(null); return; }
     if (save.boosters[kind] <= 0) { offerBooster(kind); return; }
     if (kind === 'slot') {
       if (S.slots.length >= S.maxSlots) { toast('Máximo de vagas atingido', 1200); return; }
-      S.slots.push(null); save.boosters.slot--; persist(); layout(); toast('+1 vaga!', 1000);
+      S.slots.push(null); save.boosters.slot--; msPower(); persist(); layout(); toast('+1 vaga!', 1000);
       slotPopFx(); return;
     }
     if (kind === 'shuffle') { doShuffle(); return; }
@@ -780,7 +926,7 @@
   // embaralhar: mistura TODAS as caixas da fila ao acaso (nem ajuda nem atrapalha).
   // Cada coluna mantém seu tamanho. Só evita pôr duas caixas do mesmo grupo ligado na
   // mesma coluna (aí elas nunca chegariam juntas na frente).
-  function doShuffle() {
+  function doShuffle(gratis) {
     const all = [], lens = S.columns.map(c => c.length);
     S.columns.forEach(c => c.forEach(b => all.push(b)));
     if (all.length < 2) { toast('Nada para embaralhar', 1000); return; }
@@ -807,8 +953,8 @@
       b.shuf = { ...from.get(b), t: -(seq++) * 0.03, spin: Math.random() < 0.5 ? -1 : 1 };
     }));
     S.shufT = 0.9;
-    save.boosters.shuffle--; persist();
-    S.shake = 0.25; sfx('place'); toast('Fila embaralhada!', 900);
+    if (!gratis) { save.boosters.shuffle--; msPower(); persist(); }
+    S.shake = 0.25; sfx('place'); toast('Fila embaralhada!', 900); return true;
   }
 
   const FLY_T = 0.34, LAND_T = 0.3;
@@ -868,7 +1014,7 @@
           const from = new Map();
           S.columns.forEach((cl, ci) => cl.forEach((b, k) => { if (b === box || (box.group != null && b.group === box.group)) { const r = queueRect(ci, k); from.set(b, { x: r.x, y: Math.min(r.y, L.qClip - r.h * 0.5) }); } }));
           if (placeBox(c, kk)) {
-            save.boosters.grab--; persist(); closeHook();
+            save.boosters.grab--; msPower(); persist(); closeHook();
             const items = [];
             S.slots.forEach((sl, i) => { if (sl && from.has(sl.box)) { sl.hooked = true; sl.fly = null; sl.cd += 0.9; items.push({ s: sl, i, from: from.get(sl.box) }); } });
             S.fx.push({ type: 'hook', t: 0, dur: 0.9, items });
@@ -889,14 +1035,16 @@
     const name = BOOSTER_NAMES[kind], price = PRICES[kind];
     showModal({
       title: name,
-      text: 'Acabou. Ganhe 1 assistindo a um anúncio ou compre com moedas.',
+      text: 'Acabou. Ganhe 1 assistindo a um anúncio ou compre com ouro.',
       buttons: [
         { label: '📺 Assistir anúncio (+1)', cls: 'ad', onClick: async () => {
           hideModal();
           if (await ad('booster_' + kind)) { save.boosters[kind]++; persist(); toast(`+1 ${name}`, 1200); }
         } },
-        { label: `Comprar por ${price} 🪙`, disabled: save.coins < price, onClick: () => {
+        save.coins >= price ? { html: `Comprar · ${Loja.coin}${price}`, onClick: () => {
           save.coins -= price; save.boosters[kind]++; persist(); hideModal();
+        } } : { html: `Comprar · ${Loja.mel}${Math.ceil(price / LOJA.melOuro)}<small>faltam ${price - save.coins} de ouro</small>`, cls: 'mel', onClick: () => {
+          hideModal(); Loja.pagar(Math.ceil(price / LOJA.melOuro), () => { save.boosters[kind]++; persist(); toast(`+1 ${name}`, 1200); });
         } },
         { label: 'Agora não', cls: 'ghost', onClick: hideModal },
       ],
@@ -908,7 +1056,7 @@
       { label: '📺 Assistir e liberar vaga', cls: 'ad', onClick: async () => {
         hideModal();
         const st = S;
-        if (await ad('vaga_bloqueada') && S === st && S && S.slots.length < S.maxSlots) { S.slots.push(null); layout(); toast('+1 vaga!', 1000); slotPopFx(); }
+        if (await ad('vaga_bloqueada') && S === st && S && S.slots.length < S.maxSlots) { S.power = true; S.slots.push(null); layout(); toast('+1 vaga!', 1000); slotPopFx(); }
       } },
     ];
     if (save.boosters.slot > 0) btns.push({ label: `Usar booster (tenho ${save.boosters.slot})`, onClick: () => { hideModal(); useBooster('slot'); } });
@@ -977,23 +1125,66 @@
   $('#bannerClose').addEventListener('click', () => setMode(null));
   // pausa: continuar, som, música, recomeçar ou voltar ao início
   function openPause() {
-    if (!S || S.state !== 'play') return;
+    if (!S || S.state !== 'play' || S.x1) return;
     sfx('tap');
+    if (S.ch) {
+      showModal({ title: 'Pausa', text: '', extra: volumePanel(), buttons: [
+        { label: '▶ Continuar', onClick: () => { sfx('tap'); hideModal(); } },
+        { label: 'Recomeçar o desafio', cls: 'ghost', onClick: () => startChallenge(S.ch) },
+        { label: 'Sair do desafio', cls: 'ghost', onClick: () => { hideModal(); goHub(); } } ] });
+      return;
+    }
+    if (S.dd) {
+      const fim = () => Eventos.dayEnd(S.dd, S.total ? Math.min(99, Math.floor((1 - S.remaining / S.total) * 100)) : 0, null);
+      showModal({ title: 'Pausa', text: 'Se sair ou recomeçar, esta tentativa acaba.', extra: volumePanel(), buttons: [
+        { label: '▶ Continuar', onClick: () => { sfx('tap'); hideModal(); } },
+        { label: 'Recomeçar', onClick: () => { const o = S.dd; fim(); playDay(o); } },
+        { label: 'Sair do desafio', cls: 'ghost', onClick: () => { hideModal(); fim(); leaveDay(); } } ] });
+      return;
+    }
     const started = S.remaining < S.total || S.slots.some(Boolean);
     showModal({
-      title: 'Pausa', text: 'Fase ' + S.n,
+      title: 'Pausa', text: '', extra: volumePanel(),
       buttons: [
         { label: '▶ Continuar', onClick: () => { sfx('tap'); hideModal(); } },
-        { label: (save.sound ? '🔊 Efeitos: ligados' : '🔇 Efeitos: desligados'), cls: 'ghost', onClick: () => { toggleSound(); openPause(); } },
-        { label: (save.music ? '🎵 Música: ligada' : '🎵 Música: desligada'), cls: 'ghost', onClick: () => { toggleMusic(); openPause(); } },
         { label: 'Recomeçar (−1 ❤️)', cls: 'ghost', onClick: () => { hideModal(); loseLife(); playLevel(S.n); } },
         { label: started ? 'Sair para o início (−1 ❤️)' : 'Sair para o início', cls: 'ghost', onClick: () => { hideModal(); if (started) loseLife(); goHub(); } },
       ],
     });
   }
   $('#btnPause').addEventListener('click', openPause);
-  function toggleSound() { save.sound = !save.sound; Sound.setSfx(save.sound); persist(); sfx('tap'); }
-  function toggleMusic() { save.music = !save.music; Sound.setMusic(save.music); persist(); sfx('tap'); }
+  // volume de efeitos e música (0 a 100; 0 = desligado). Tocar no ícone liga/desliga.
+  function applyVolume() {
+    save.sound = save.sfxVol > 0; save.music = save.musicVol > 0;
+    Sound.setSfx(save.sound); Sound.setSfxVol(save.sfxVol / 100);
+    Sound.setMusicVol(save.musicVol / 100); Sound.setMusic(save.music);
+  }
+  function volumePanel() {
+    const box = document.createElement('div');
+    box.className = 'vol-panel';
+    const rows = [['sfxVol', '🔊', '🔇', 'Efeitos'], ['musicVol', '🎵', '🎵', 'Música']];
+    for (const [key, on, off, name] of rows) {
+      const row = document.createElement('div');
+      row.className = 'vol-row';
+      row.innerHTML = `<button class="vol-ic" aria-label="${name}"></button><div class="vol-main"><span class="vol-name">${name}</span><input type="range" min="0" max="100" step="5" aria-label="Volume: ${name}"></div><span class="vol-num"></span>`;
+      const ic = row.querySelector('.vol-ic'), rg = row.querySelector('input'), num = row.querySelector('.vol-num');
+      const paint = () => {
+        const v = save[key];
+        rg.value = v; rg.style.setProperty('--v', v + '%');
+        ic.textContent = v > 0 ? on : off; ic.classList.toggle('mute', v === 0);
+        num.textContent = v === 0 ? 'Mudo' : v + '%';
+      };
+      rg.addEventListener('input', () => { save[key] = +rg.value; if (save[key] > 0) save[key + 'Last'] = save[key]; applyVolume(); paint(); });
+      rg.addEventListener('change', () => { persist(); if (key === 'sfxVol') sfx('coin'); });
+      ic.addEventListener('click', () => {
+        save[key] = save[key] > 0 ? 0 : (save[key + 'Last'] || 70);
+        applyVolume(); persist(); paint(); if (key === 'sfxVol') sfx('tap');
+      });
+      paint();
+      box.appendChild(row);
+    }
+    return box;
+  }
   // jogo rápido: só liberado assistindo um vídeo, por 5 minutos
   $('#btnSpeed').addEventListener('click', async () => {
     if (turboLeft() > 0) { toast('Jogo rápido ativo: ' + fmtTime(turboLeft()) + ' restantes', 1400); return; }
@@ -1029,40 +1220,33 @@
     cvs.width = Math.round(CW * DPR); cvs.height = Math.round(CH * DPR);
     cvs.style.width = CW + 'px'; cvs.style.height = CH + 'px';
     if (!S) return;
-    const top = 64, bottom = 96;
-    const avail = Math.max(300, CH - top - bottom);
-    const holeSpace = 30;   // formigueiro fica na madeira, acima do pano
-    // tela deitada (computador/tablet): tabuleiro grande à esquerda, vagas e fila à direita.
-    // tela em pé (celular): tabuleiro em cima ocupando a largura toda.
+    // medidas de hoje (servem de base para vagas e fila ficarem do mesmo tamanho)
+    const avail0 = Math.max(300, CH - 64 - 96);
+    const hudEl = $(S.x1 ? '#x1hud' : '#hud'), barEl = $(S.x1 ? '#x1pe' : '#boosters');
+    const hudB = hudEl.hidden ? 64 : hudEl.getBoundingClientRect().bottom;
+    const barT = barEl.hidden ? CH - 80 : barEl.getBoundingClientRect().top;
     const wide = false; // jogo é de celular: sempre em pé (tabuleiro em cima, vagas e fila embaixo)
-    let vw, ox, boardW, boardH, boardX, boardY, slotsH, queueH, uiTop;
-    if (wide) {
-      vw = Math.min(520, CW * 0.42); boardW = Math.min(CW - vw - 48, avail * 1.15);
-      const total = boardW + 32 + vw, x0 = (CW - total) / 2;
-      boardX = x0; boardY = top; boardH = avail;
-      ox = x0 + boardW + 32;
-      slotsH = Math.min(90, avail * 0.2); queueH = avail - slotsH; uiTop = top;
-    } else {
-      vw = Math.min(CW, 560); ox = (CW - vw) / 2;
-      boardH = avail * 0.6; slotsH = avail * 0.13; queueH = avail * 0.27;
-      boardW = vw; boardX = ox; boardY = top; uiTop = top + boardH;
-    }
-    const cs = Math.max(5, Math.min(14, Math.floor(Math.min((boardW - 6) / S.GW, (boardH - holeSpace - 10) / S.GH))));
-    L.cs = cs; L.bw = cs * S.GW; L.bh = cs * S.GH;
-    L.bx = boardX + (boardW - L.bw) / 2; L.by = boardY + holeSpace + 10 + (boardH - holeSpace - 10 - L.bh) / 2;
-    // tabuleiro alinhado ao pixel da tela (posição quebrada deixa os cubos borrados)
-    L.bx = Math.round(L.bx * DPR) / DPR; L.by = Math.round(L.by * DPR) / DPR;
+    const vw = Math.min(CW, 560), ox = (CW - vw) / 2;
     L.ox = ox; L.vw = vw; L.wide = wide;
-    L.ss = Math.floor(Math.min((vw - 16) / Math.min(S.maxSlots, S.slots.length + 1) - 7, slotsH - 6, 76));
-    L.slotY = uiTop + (slotsH - L.ss) / 2;
-    L.qy = uiTop + slotsH + 4;
+    // fila colada na barra de poderes: 3 fileiras inteiras + meia fileira cortada
     const C = Math.max(1, S.columns.length);
     L.colW = Math.min(100, (vw - 24) / C);
-    L.boxH = Math.floor(Math.min(62, (queueH - 10) / 3.9));
+    L.boxH = Math.floor(Math.min(62, (avail0 * 0.27 - 10) / 3.9));
     L.boxW = Math.floor(Math.min(L.colW - 12, L.boxH * 1.3));
     L.qx = ox + (vw - L.colW * C) / 2;
-    // fileiras inteiras + meia fileira cortada embaixo (mostra só um pedaço da próxima)
-    L.visible = Math.max(1, Math.floor((queueH - L.boxH * 0.55) / (L.boxH + 6)));
+    L.visible = 3;
+    L.qy = Math.round(barT - (L.visible * (L.boxH + 6) + L.boxH * 0.5) - 2);
+    // vagas logo acima da fila
+    L.ss = Math.floor(Math.min((vw - 16) / Math.min(S.maxSlots, S.slots.length + 1) - 7, avail0 * 0.13 - 6, 76));
+    L.slotY = L.qy - 12 - L.ss;
+    // pano: ocupa todo o espaço entre o topo e as vagas (barrinha de progresso embaixo)
+    const top = hudB + 10, bottom = L.slotY - 20;
+    const raw = Math.min((CW - 8) / S.GW, (bottom - top) / S.GH);
+    const cs = Math.max(5, Math.min(26, Math.floor(raw * DPR) / DPR));
+    L.cs = cs; L.bw = cs * S.GW; L.bh = cs * S.GH;
+    L.bx = (CW - L.bw) / 2; L.by = top + Math.max(0, (bottom - top - L.bh) / 2);
+    // tabuleiro alinhado ao pixel da tela (posição quebrada deixa os cubos borrados)
+    L.bx = Math.round(L.bx * DPR) / DPR; L.by = Math.round(L.by * DPR) / DPR;
     if (S) S.boardDirty = true;
     woodCv = null; clothCv = null;
     L.qClip = L.qy + L.visible * (L.boxH + 6) + L.boxH * 0.5;
@@ -1082,7 +1266,8 @@
   }
   function holePos() {
     const c = S.ring[S.holeIdx];
-    return { x: L.bx + (c.x + 0.5) * L.cs, y: L.by - 17 };
+    const hr = Math.max(13, Math.min(L.cs * 1.5, 22));   // mesmo raio do desenho do buraco
+    return { x: Math.max(L.bx + (c.x + 0.6) * L.cs, hr + 9), y: L.by + (c.y + 0.25) * L.cs };
   }
 
   // ================= DESENHO =================
@@ -1456,9 +1641,9 @@
     else paintGrid(S.grid, bx, by);
     if (S.state === 'won') drawWinPicture();
 
-    // formigueiro: buraco de terra na borda de cima
+    // formigueiro: buraco de terra no canto de cima à esquerda
     const h = holePos();
-    const hr = Math.max(16, Math.min(cs * 1.8, 26));
+    const hr = Math.max(13, Math.min(cs * 1.5, 22));
     ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(h.x + 2, h.y + 4, hr + 4, hr * 0.55 + 3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#8a5a32'; ctx.beginPath(); ctx.ellipse(h.x, h.y, hr + 3, hr * 0.55 + 2, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#5b3a1f'; ctx.beginPath(); ctx.ellipse(h.x, h.y, hr, hr * 0.52, 0, 0, Math.PI * 2); ctx.fill();
@@ -1726,14 +1911,18 @@
   function setGameUi(on) {
     $('#hud').hidden = !on; $('#boosters').hidden = !on;
     $('#hub').hidden = on; $('#tabbar').hidden = on;
-    if (on) { $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
+    if (on) { Social.closeAll(); Eventos.closeAll(); X1.closeAll(); $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
     if (!on) $('#hook').hidden = true;
     $('#winCard').hidden = true;
   }
+  function setGameUi2() { const v = $('#x1v').hidden; setGameUi(true); $('#x1v').hidden = v; }      // x1: a tela VS continua por cima
   function goGame(n) {
-    sfx('whoosh');
+    curCh = curDay = curX1 = null; sfx('whoosh');
     fade(() => { screen = 'game'; setGameUi(true); startLevel(n); });
   }
+  // desafio do dia: não gasta vida, não mexe na sequência nem na fase atual
+  function playDay(o) { hideModal(); sfx('whoosh'); fade(() => { curCh = null; screen = 'game'; setGameUi(true); curDay = o; startLevel(o.n); }); }
+  function leaveDay() { const d = curDay && curDay.d; sfx('whoosh'); fade(() => { showHubNow(); Eventos.show('evts'); Eventos.show('dia', d); }); }
   function goHub(bump) {
     sfx('whoosh');
     fade(() => {
@@ -1742,17 +1931,24 @@
         const b = $('#btnPlay'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
         setTimeout(() => b.classList.remove('bump'), 700);
         confettiBurst(70);
+        setTimeout(() => { if (screen === 'hub') floatPlus($('#btnFormigueiro'), '🐜 +1'); }, 900);
+        setTimeout(() => { if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Eventos.isOpen()) Loja.hub(true); }, 1500);
+        setTimeout(maybeAskGoogle, 2600); setTimeout(X1.liberou, 2200);
       }
     });
   }
   function showHubNow() {
-    screen = 'hub'; S = null; hideModal(); setMode(null);
+    screen = 'hub'; S = null; curCh = curDay = curX1 = null; document.body.classList.remove('emx1p'); $('#x1hud').hidden = $('#x1pe').hidden = true; document.body.classList.remove('desafio'); hideModal(); setMode(null);
     setGameUi(false); setTab('hub');
     hub.cv = null; hub.popAt = hub.t;
+    if (save.midLevel) { save.midLevel = false; persist(); }
     refreshHud();
+    if (recoverPending) setTimeout(() => { if (screen === 'hub' && $('#modal').hidden) offerRecover(); }, 450);
+    else setTimeout(maybeAutoCheckin, 600);
   }
   function setTab(name) {
-    $('#shop').hidden = name !== 'shop';
+    if (name === 'shop') Loja.show('shop'); else $('#shop').hidden = true;
+    if (name === 'rank') Social.show('rank'); else $('#rank').hidden = true;
     $('#colecao').hidden = name !== 'colecao';
     document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
     if (name === 'colecao') buildCollection();
@@ -1764,22 +1960,45 @@
   $('#btnPlay').addEventListener('click', () => { unlockAudio(); playLevel(save.level); });
   function openSettings() {
     showModal({
-      title: 'Ajustes', text: '',
+      title: 'Ajustes', text: '', extra: volumePanel(),
       buttons: [
-        { label: (save.sound ? '🔊 Efeitos: ligados' : '🔇 Efeitos: desligados'), cls: 'ghost', onClick: () => { toggleSound(); openSettings(); } },
-        { label: (save.music ? '🎵 Música: ligada' : '🎵 Música: desligada'), cls: 'ghost', onClick: () => { toggleMusic(); openSettings(); } },
         { label: 'Fechar', onClick: hideModal },
       ],
     });
   }
   $('#btnGear').addEventListener('click', openSettings);
+  // tocar nos corações: tempo da próxima vida e vídeo para ganhar 1
+  function openLives() {
+    tickLives();
+    if (Loja.infLives()) { toast(Loja.isQueen() ? 'Vidas infinitas até o fim do passe 👑' : 'Vidas infinitas por mais ' + fmtLong(Loja.infLeft()), 1800); return; }
+    if (save.lives >= MAX_LIVES) { toast('Vidas cheias ❤️', 1400); return; }
+    showModal({
+      title: 'Vidas ' + save.lives + ' de ' + MAX_LIVES,
+      text: 'Próxima vida em ' + fmtTime(save.livesAt - Date.now()) + '.',
+      buttons: [
+        { label: '📺 Assistir e ganhar 1 vida', cls: 'ad', onClick: async () => {
+          hideModal();
+          if (await ad('ganhar_vida')) {
+            save.lives = Math.min(MAX_LIVES, save.lives + 1);
+            if (save.lives >= MAX_LIVES) save.livesAt = 0;
+            persist(); refreshHud(); toast('+1 ❤️', 1200);
+          }
+        } },
+        { html: `Encher vidas · ${Loja.mel}${LOJA.encherVidas}`, onClick: () => { hideModal(); Loja.buyLives(0, true); } },
+        ...Social.lifeButtons(),
+        { label: 'Fechar', cls: 'ghost', onClick: hideModal },
+      ],
+    });
+  }
+  $('#hubLives').addEventListener('click', openLives);
 
   // prévia do desenho da fase atual numa plaquinha, com formigas andando em volta
   function buildHub() {
     const cfg = levelConfig(save.level);
-    const rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+    const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const W = rows[0].length, H = rows.length;
-    const top = 150, bottom = CH - 240, side = CW < 560 ? 76 : (CW - 400) / 2;
+    // com a barra da sequência acima do botão, a plaquinha sobe para não ficar por baixo dela
+    const top = 150, bottom = CH - ((save.streak || 0) >= 1 ? 292 : 240), side = CW < 560 ? 76 : (CW - 400) / 2;
     const pw = Math.max(120, CW - side * 2), ph = Math.max(120, bottom - top);
     const cs = Math.max(3, Math.min(12, Math.floor(Math.min((pw - 24) / W, (ph - 24) / H))));
     const pad = Math.round(Math.max(8, cs * 1.4)), w = W * cs + pad * 2, h = H * cs + pad * 2;
@@ -1795,8 +2014,9 @@
     // etiqueta de dificuldade e tamanho
     const D = cfg.D, d = $('#hubDiff');
     const [txt, cls] = D < 0.3 ? ['Fácil', 'easy'] : D < 0.6 ? ['Normal', 'normal'] : D < 0.85 ? ['Difícil', 'hard'] : ['Muito difícil', 'vhard'];
-    d.textContent = txt; d.className = 'diff ' + cls;
-    $('#hubCubes').textContent = countCubes(cfg.rows) + ' blocos';
+    const boss = isBoss(save.level);
+    d.textContent = txt + (boss ? ' 🔥' : ''); d.className = 'diff ' + cls;
+    $('#hubX2').hidden = !boss;
   }
   // plaquinha rosa com xadrez e o desenho da fase, em coordenadas da tela (cubos alinhados ao pixel)
   function paintHubPlate(X, Y) {
@@ -1863,14 +2083,20 @@
     for (let L = 1; L <= max; L++) byCat.get(levelCollection(L)).push(L);
     return (colCache = { max, byCat });
   }
+  // desafios do dia vencidos também entram: um álbum por mês, começando pelo mês atual
+  const DAY_CAT = { id: 'desafios', name: 'Desafios do dia', icon: '🏁', day: true };
+  const dayDrawings = () => Object.keys(DAILY_SRC).map(Number);
+  const colHas = L => L > DAY_BASE ? (save.dw || []).includes(L - DAY_BASE) : L < save.level;
+  const colLabel = L => L > DAY_BASE ? 'Dia ' + (L - DAY_BASE) % 100 : 'Fase ' + L;
+  const dayMonth = L => Math.floor((L - DAY_BASE) / 100);
   function buildCollection() {
     const { byCat } = collectionIndex();
     $('#colOpen').hidden = true; $('#colHome').hidden = false;
     const list = $('#colCats'); list.innerHTML = '';
     let doneAll = 0, totalAll = 0;
-    COLLECTIONS.forEach((cat, k) => {
-      const lv = byCat.get(cat.id); if (!lv.length) return;
-      const done = lv.filter(L => L < save.level).length;
+    [DAY_CAT, ...COLLECTIONS].forEach((cat, k) => {
+      const lv = cat.day ? dayDrawings() : byCat.get(cat.id); if (!lv.length) return;
+      const done = lv.filter(colHas).length;
       doneAll += done; totalAll += lv.length;
       const b = document.createElement('button');
       b.className = 'cat-card' + (done === lv.length ? ' done' : '');
@@ -1905,34 +2131,34 @@
   }
   let colRenderId = 0;
   function openCollection(cat) {
-    const lv = collectionIndex().byCat.get(cat.id);
-    const done = lv.filter(L => L < save.level).length;
+    const lv = cat.day ? dayDrawings() : collectionIndex().byCat.get(cat.id);
+    const done = lv.filter(colHas).length;
     $('#colHome').hidden = true; $('#colOpen').hidden = false;
     $('#colTitle').textContent = cat.icon + ' ' + cat.name;
     $('#colOpenSub').textContent = `${done} de ${lv.length} concluídos`;
     const grid = $('#colGrid'); grid.innerHTML = '';
     $('#colecao').scrollTop = 0;
     const id = ++colRenderId, pending = [];
-    const albums = collectionAlbums(cat.id, lv);
+    const albums = cat.day ? Array.from({ length: 12 }, (_, i) => lv.filter(L => dayMonth(L) === (ckToday().mo - i + 12) % 12 + 1)) : collectionAlbums(cat.id, lv);
     albums.forEach((al, ai) => {
-      const got = al.filter(L => L < save.level).length;
+      const got = al.filter(colHas).length;
       if (albums.length > 1) {
         const h = document.createElement('div');
         h.className = 'album-head' + (got === al.length ? ' done' : '');
-        h.innerHTML = `<b>Álbum ${ai + 1}</b><span class="cat-bar"><i style="width:${(got / al.length * 100).toFixed(1)}%"></i></span><span class="cat-num">${got} de ${al.length}</span>`;
+        h.innerHTML = `<b>${cat.day ? Eventos.MES[dayMonth(al[0]) - 1] + ' · ' + EVENTOS.temas[dayMonth(al[0]) - 1] : 'Álbum ' + (ai + 1)}</b><span class="cat-bar"><i style="width:${(got / al.length * 100).toFixed(1)}%"></i></span><span class="cat-num">${got} de ${al.length}</span>`;
         grid.appendChild(h);
       }
       al.forEach((L, k) => {
         const card = document.createElement('div');
         card.style.animationDelay = Math.min(k, 20) * 20 + 'ms';
-        if (L < save.level) {
+        if (colHas(L)) {
           card.className = 'col-card';
-          card.textContent = 'Fase ' + L;
+          card.textContent = colLabel(L);
           pending.push([card, L]);
         } else {
           card.className = 'col-card locked';
           card.innerHTML = '<div class="lock">🔒</div>';
-          card.appendChild(document.createTextNode('Fase ' + L));
+          card.appendChild(document.createTextNode(colLabel(L)));
         }
         grid.appendChild(card);
       });
@@ -1942,13 +2168,13 @@
       if (id !== colRenderId) return;
       for (let n = 0; n < 8 && pending.length; n++) {
         const [card, L] = pending.shift(), cfg = levelConfig(L);
-        const rows = cfg.rows.slice(2, -2).map(r => r.slice(2, -2));
+        const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
         const px = 3, cv = document.createElement('canvas');
         cv.width = rows[0].length * px; cv.height = rows.length * px;
         const c = cv.getContext('2d');
         rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = cfg.pal[r[x]] || COLORS[r[x]]; c.fillRect(x * px, y * px, px - 0.5, px - 0.5); } });
         card.textContent = cfg.name || 'Fase ' + L;
-        card.title = 'Fase ' + L;
+        card.title = colLabel(L);
         card.prepend(cv);
       }
       if (pending.length) setTimeout(step, 16);
@@ -1982,22 +2208,910 @@
     }
   }
 
+  // ================= CHECK-IN =================
+  // Mês real (28–31 dias), vira às 00h00 de Brasília pela hora do servidor (cabeçalho Date).
+  // Cada dia tem prêmio; dia perdido pode ser recuperado com 1 vídeo. Baús por total de dias pegos.
+  // Pegar e recuperar exigem internet; offline a janela só mostra o calendário.
+  const CK_WD = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+  const CK_MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const CK_TIER_RW = [
+    { coins: 150, b: ['grab'] },
+    { coins: 300, b: ['vacuum'] },
+    { coins: 1000, b: ['slot', 'shuffle', 'grab', 'vacuum'] },
+  ];
+  const CK_MEL = [20, 30, 100];      // mel de quem não falta: 7 dias, 14/15 dias e o mês inteiro, pegos no próprio dia
+  const CK_TIER_NAME = ['Baú de {n} dias', 'Baú de {n} dias', 'Baú do mês completo'];
+  let ckOnline = false;
+  const boosterSvg = k => { const el = document.querySelector(`#boosters [data-b="${k}"] svg`); return el ? el.outerHTML : ''; };
+  async function syncTime() {
+    try {
+      if (navigator.onLine === false) throw 0;
+      const r = await fetch('version.txt?ck=' + Date.now(), { cache: 'no-store' });
+      const d = r.headers.get('Date');
+      if (!r.ok || !d || isNaN(Date.parse(d))) throw 0;
+      save.ckOff = Date.parse(d) - Date.now();
+      ckOnline = true;
+    } catch (e) { ckOnline = false; }
+    ckState(); persist();
+    if (!$('#ck').hidden) renderCk();
+    if (!$('#ms').hidden && !msBusy) renderMs();
+    return ckOnline;
+  }
+  window.addEventListener('online', syncTime);
+  window.addEventListener('offline', () => { ckOnline = false; refreshHud(); if (!$('#ck').hidden) renderCk(); if (!$('#ms').hidden && !msBusy) renderMs(); });
+  // data de hoje em Brasília (UTC−3, sem horário de verão)
+  function ckToday() {
+    const d = new Date(Date.now() + (save.ckOff || 0) - 3 * 3600e3);
+    const y = d.getUTCFullYear(), mo = d.getUTCMonth();
+    return { y, mo, day: d.getUTCDate(), days: new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(),
+      first: new Date(Date.UTC(y, mo, 1)).getUTCDay(), key: y + '-' + (mo + 1) };
+  }
+  function ckState() {
+    const t = ckToday();
+    if (!save.ck || save.ck.m !== t.key) save.ck = { m: t.key, got: [], tiers: [], auto: 0, late: [], mel: [] };
+    return save.ck;
+  }
+  const ckNeeds = days => [7, days >= 30 ? 15 : 14, days];
+  function ckDayReward(t, d) {
+    const dow = (t.first + d - 1) % 7;
+    if (d % 4 === 0) return { b: (d / 4) % 2 ? 'shuffle' : 'slot' };
+    return { coins: dow === 0 || dow === 6 ? 50 : 30 };
+  }
+  // dias seguidos pegos no próprio dia, terminando em d (dia recuperado depois não conta)
+  function ckRun(d) { const st = ckState(), l = st.late || []; let n = 0; while (d - n > 0 && st.got.includes(d - n) && !l.includes(d - n)) n++; return n; }
+  const ckCanClaim = () => ckOnline && !ckState().got.includes(ckToday().day);
+  const chestImg = i => `<span class="c3"><img class="fe" src="arte/bau${i}.webp" alt=""><img class="ab" src="arte/bau${i}a.webp" alt=""></span>`;
+  const rwChips = rw => (rw.coins ? `<span class="rw"><i class="coin"></i>${rw.coins}</span>` : '') +
+    (rw.b || []).map(k => `<span class="rw">${boosterSvg(k)}+1</span>`).join('');
+  function renderCk() {
+    const t = ckToday(), st = ckState(), needs = ckNeeds(t.days), n = st.got.length;
+    const wk = Math.floor((t.first + t.day - 1) / 7) + 1;
+    $('#ckSub').textContent = CK_MONTHS[t.mo][0].toUpperCase() + CK_MONTHS[t.mo].slice(1) + ' · semana ' + wk;
+    $('#ckCnt').textContent = n + (n === 1 ? ' dia' : ' dias');
+    $('#ckFill').style.width = Math.min(100, n / t.days * 100) + '%';
+    const next = needs.findIndex((nd, i) => !st.tiers[i] && n < nd);
+    $('#ckChests').innerHTML = needs.map((nd, i) =>
+      `<button class="ck-chest${st.tiers[i] ? ' open got' : ''}${i === next ? ' next' : ''}" data-i="${i}" style="left:${nd / t.days * 100}%">${chestImg(i)}<small>${st.tiers[i] ? '✓' : nd}</small></button>`).join('');
+    // mel de quem não falta nenhum dia
+    const run = ckRun(st.got.includes(t.day) ? t.day : t.day - 1), left = t.days - t.day + (st.got.includes(t.day) ? 0 : 1), mi = needs.findIndex((nd, i) => !(st.mel || [])[i] && run + left >= nd);
+    $('#ckSeq').innerHTML = `${Loja.img('mel')}<span>${mi < 0 ? `<b>${run} ${run === 1 ? 'dia seguido' : 'dias seguidos'}</b>` : `<b>${run} de ${needs[mi]} dias sem faltar</b><small>Prêmio: ${CK_MEL[mi]} de mel. Dia recuperado não conta.</small>`}</span>`;
+    // semana de domingo a sábado que contém hoje (dias fora do mês ficam em branco)
+    const start = t.day - (t.first + t.day - 1) % 7;
+    let h = '';
+    for (let d = start; d < start + 7; d++) {
+      if (d < 1 || d > t.days) { h += '<div class="ck-day out"></div>'; continue; }
+      const rw = ckDayReward(t, d), dow = (t.first + d - 1) % 7;
+      const ic = rw.coins ? `<i class="coin"></i><span class="v">${rw.coins}</span>` : boosterSvg(rw.b);
+      const cls = st.got.includes(d) ? ' ok' : d < t.day ? ' miss' + (ckOnline ? ' can' : '') : d === t.day ? ' today' : '';
+      h += `<div class="ck-day${cls}" data-d="${d}"><span class="wd">${d === t.day ? 'HOJE' : CK_WD[dow]}</span><span class="rw">${ic}</span></div>`;
+    }
+    $('#ckStrip').innerHTML = h;
+    const missed = ckMissed();
+    const rec = $('#ckRec');
+    rec.hidden = !missed.length || !ckOnline;
+    rec.textContent = `📺 Recuperar dia perdido (${missed.length})`;
+    const go = $('#ckGo');
+    const gotToday = st.got.includes(t.day);
+    go.disabled = gotToday || !ckOnline;
+    go.textContent = gotToday ? 'Prêmio de hoje já pego ✓' : ckOnline ? 'Pegar prêmio de hoje' : 'Conecte-se para pegar o prêmio de hoje';
+  }
+  function ckMissed() {
+    const t = ckToday(), st = ckState(), out = [];
+    for (let d = 1; d < t.day; d++) if (!st.got.includes(d)) out.push(d);
+    return out;
+  }
+  let ckBusy = false;
+  function openCheckin(auto) {
+    ckState();
+    if (auto) { save.ck.auto = ckToday().day; persist(); }
+    $('#ckTip').hidden = true;
+    renderCk();
+    $('#ck').hidden = false;
+    if (!auto) syncTime();
+  }
+  function closeCheckin() { if (ckBusy) return; $('#ck').hidden = true; $('#ckTip').hidden = true; }
+  // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
+  function maybeAutoCheckin() {
+    if (screen !== 'hub' || !ckCanClaim() || !save.tutorialDone) return;
+    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) return;
+    openCheckin(true);
+  }
+  $('#btnCheckin').addEventListener('click', () => openCheckin(false));
+  $('#ckClose').addEventListener('click', closeCheckin);
+  $('#ck').addEventListener('click', e => {
+    if (e.target.id === 'ck') { closeCheckin(); return; }
+    if (!e.target.closest('.ck-chest')) $('#ckTip').hidden = true;
+  });
+  // balão com as recompensas do baú
+  function showChestTip(i, title) {
+    const t = ckToday(), st = ckState(), nd = ckNeeds(t.days)[i], n = st.got.length;
+    const tip = $('#ckTip'), b = document.querySelector(`.ck-chest[data-i="${i}"]`);
+    if (!title && !tip.hidden && tip.dataset.i === String(i)) { tip.hidden = true; return; }
+    const status = title ? 'Recompensas recebidas' : st.tiers[i] ? 'Já pego ✓' : `Faltam ${nd - n} ${nd - n === 1 ? 'dia' : 'dias'}`;
+    tip.innerHTML = `<h4>${title || CK_TIER_NAME[i].replace('{n}', nd)}</h4><div class="st">${status}</div><div class="rws">${rwChips(CK_TIER_RW[i])}</div>`;
+    const ck = $('.ck-card').getBoundingClientRect(), r = b.getBoundingClientRect();
+    tip.style.top = (r.bottom - ck.top + 4) + 'px';
+    tip.style.setProperty('--ax', (r.left + r.width / 2 - ck.left - 12) + 'px');
+    tip.dataset.i = i; tip.hidden = false;
+  }
+  $('#ckChests').addEventListener('click', e => { const b = e.target.closest('.ck-chest'); if (b) { e.stopPropagation(); showChestTip(+b.dataset.i); } });
+  // "+1 Embaralhar" subindo de um ponto da tela
+  function floatPlus(fromEl, html, delay = 0) {
+    const a = fromEl.getBoundingClientRect(), el = document.createElement('div');
+    el.className = 'ck-plus'; el.innerHTML = html;
+    el.style.left = (a.left + a.width / 2) + 'px'; el.style.top = (a.top + 8) + 'px';
+    setTimeout(() => {
+      document.body.appendChild(el);
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transform = 'translate(-50%, -70px)'; el.style.opacity = '0'; }));
+      setTimeout(() => el.remove(), 1300);
+    }, delay);
+  }
+  function sparks(fromEl) {
+    const a = fromEl.getBoundingClientRect(), cx = a.left + a.width / 2, cy = a.top + a.height / 2;
+    const cols = ['#ffd23a', '#e5484d', '#46a758', '#3e8ef7', '#8e4ec6', '#fff'];
+    for (let i = 0; i < 26; i++) {
+      const s = document.createElement('div'), ang = Math.random() * Math.PI * 2, dist = 50 + Math.random() * 70;
+      s.className = 'ck-spark'; s.style.background = cols[i % cols.length];
+      s.style.left = cx + 'px'; s.style.top = cy + 'px';
+      document.body.appendChild(s);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        s.style.transform = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist - 30}px) rotate(${Math.random() * 360}deg)`; s.style.opacity = '0';
+      }));
+      setTimeout(() => s.remove(), 900);
+    }
+  }
+  function giveReward(rw, fromEl, done) {
+    if (rw.coins) { save.coins += rw.coins; coinHold += rw.coins; }
+    if (rw.mel) { save.mel = (save.mel || 0) + rw.mel; floatPlus(fromEl, `${Loja.img('mel', 'fv')}+${rw.mel} mel`, 60); }
+    const bs = rw.b ? [].concat(rw.b) : [];
+    bs.forEach(k => save.boosters[k]++);
+    persist();
+    bs.forEach((k, i) => floatPlus(fromEl, `${boosterSvg(k)}+1 ${BOOSTER_NAMES[k]}`, 150 + i * 260));
+    if (rw.coins) flyCoins(fromEl, Math.min(10, Math.round(rw.coins / 15)), done);
+    else setTimeout(() => done && done(), 700 + bs.length * 260);
+  }
+  // registra o dia como pego, paga o prêmio e depois abre os baús alcançados
+  function grantDay(d) {
+    const t = ckToday(), st = ckState();
+    if (st.got.includes(d)) return;
+    const hoje = d === t.day; if (!hoje) (st.late = st.late || []).push(d);
+    Social.add('ck'); st.got.push(d); st.got.sort((a, b) => a - b); Loja.leaves(LOJA.folhas.checkin);
+    let mel = 0;
+    if (hoje) { Hoje.add('ck'); const run = ckRun(d); st.mel = st.mel || []; ckNeeds(t.days).forEach((nd, i) => { if (run >= nd && !st.mel[i]) { st.mel[i] = true; mel += CK_MEL[i]; } }); if (mel) toast(run + ' dias sem faltar: +' + mel + ' de mel!', 2600); }
+    ckBusy = true;
+    const tile = document.querySelector(`.ck-day[data-d="${d}"]`);
+    renderCk();
+    const tile2 = document.querySelector(`.ck-day[data-d="${d}"]`);
+    if (tile2) { tile2.classList.add('pop'); }
+    const from = tile2 || tile || $('#ckGo');
+    if (!tile2) toast('Dia ' + d + ' recuperado!', 1400);
+    sfx('star');
+    giveReward({ ...ckDayReward(t, d), mel }, from, () => openTiers());
+  }
+  function openTiers() {
+    const t = ckToday(), st = ckState(), needs = ckNeeds(t.days);
+    const i = needs.findIndex((nd, k) => !st.tiers[k] && st.got.length >= nd);
+    if (i < 0) { ckBusy = false; renderCk(); return; }
+    st.tiers[i] = true; persist();
+    const b = document.querySelector(`.ck-chest[data-i="${i}"]`);
+    b.classList.remove('next'); b.classList.add('shake');
+    setTimeout(() => {
+      b.classList.add('open', 'got'); b.querySelector('small').textContent = '✓';
+      sparks(b); sfx('win');
+      showChestTip(i, 'Baú aberto!');
+      giveReward(CK_TIER_RW[i], b, () => setTimeout(openTiers, 400));
+    }, 700);
+  }
+  async function ckNeedOnline() {
+    if (await syncTime()) return true;
+    toast('Conecte-se à internet para isso', 1600); return false;
+  }
+  $('#ckGo').addEventListener('click', async () => {
+    if (ckBusy) return;
+    $('#ckGo').disabled = true;
+    if (!(await ckNeedOnline())) return;
+    if (!ckCanClaim()) { renderCk(); return; }
+    grantDay(ckToday().day);
+  });
+  async function recoverDay(d) {
+    if (ckBusy || !(await ckNeedOnline())) return;
+    if (!ckMissed().includes(d)) return;
+    if (await ad('recuperar_dia')) grantDay(d);
+  }
+  $('#ckStrip').addEventListener('click', e => {
+    const el = e.target.closest('.ck-day.miss'); if (el) recoverDay(+el.dataset.d);
+  });
+  $('#ckRec').addEventListener('click', () => { const m = ckMissed(); if (m.length) recoverDay(m[m.length - 1]); });
+
+  // ================= TEMPO, RECORDE E DESAFIO =================
+  // Recorde da fase = menor tempo sem ajuda conhecido neste aparelho: o da pessoa ou o de um amigo
+  // que mandou desafio. (Com as contas, na etapa 6, passa a valer para todo mundo.)
+  // Desafio: link com fase, tempo, nome e um código do aparelho. Mesma fase e mesma fila para os dois,
+  // sem poderes, sem vídeo de velocidade, não gasta vida nem muda a fase.
+  const CH_COINS = 30, CH_DAY = 3;
+  let curCh = null, curDay = null, curX1 = null, chPending = null, chImg = null;
+  const fmtClock = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  const myName = () => save.name || 'Você';
+  const myPid = () => { if (!save.pid) { save.pid = Math.random().toString(36).slice(2, 8); persist(); } return save.pid; };
+  function setRecord(n, t, me, name) {
+    const r = (save.rec = save.rec || {})[n];
+    if (me) { const b = (save.best = save.best || {}); if (!b[n] || t < b[n]) b[n] = t; }
+    if (r && r.t <= t) return false;
+    save.rec[n] = me ? { t, me: 1 } : { t, name };
+    persist();
+    return true;
+  }
+  const recName = r => r.me ? myName() : r.name;
+  function paintTimes(el, st) {
+    const r = (save.rec || {})[st.n];
+    el.innerHTML = '';
+    const a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = '⏱ ' + fmtClock(st.time) + (st.helped ? ' com ajuda' : '');
+    if (r) { b.textContent = st.newRec ? (Online.on ? '🏆 Seu melhor tempo!' : '🏆 Novo recorde! ' + recName(r)) : '🏆 Recorde ' + fmtClock(r.t) + ' · ' + recName(r); b.className = st.newRec ? 'new' : ''; }
+    else b.textContent = '🏆 Sem recorde ainda';
+    el.append(a, b);
+  }
+  // desenha a figura num canvas; hidden = só a silhueta com um "?"
+  function paintArt(cv, cfg, maxW, maxH, hidden, scale) {
+    const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
+    const w = rows[0].length, h = rows.length, cell = Math.min(maxW / w, maxH / h), px = cell * scale;
+    cv.width = Math.round(w * px); cv.height = Math.round(h * px);
+    cv.style.width = w * cell + 'px'; cv.style.height = h * cell + 'px';
+    const c = cv.getContext('2d');
+    rows.forEach((r, y) => { for (let x = 0; x < w; x++) if (r[x] !== '.') { c.fillStyle = hidden ? ((x + y) % 2 ? '#c9b48a' : '#c2ab7e') : cfg.pal[r[x]] || COLORS[r[x]]; c.fillRect(x * px, y * px, px * 0.9, px * 0.9); } });
+    if (hidden) {
+      const s = Math.min(cv.width, cv.height) * 0.55;
+      c.font = `900 ${s}px Nunito, "Segoe UI", system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineJoin = 'round'; c.lineWidth = s * 0.13; c.strokeStyle = '#5e3a1f'; c.fillStyle = '#fff8e6';
+      c.strokeText('?', cv.width / 2, cv.height / 2); c.fillText('?', cv.width / 2, cv.height / 2);
+    }
+  }
+  function startChallenge(ch) {
+    hideModal(); sfx('whoosh');
+    fade(() => { $('#chal').hidden = true; $('#winCard').hidden = true; coinHold = 0; screen = 'game'; setGameUi(true); curCh = ch; startLevel(ch.n); });
+  }
+  function loseChallenge() {
+    S.state = 'lost'; sfx('lose'); Sound.duck(2.5); S.shake = 0.5;
+    const ch = S.ch;
+    showModal({ title: 'Travou!', text: 'No desafio você não perde vida. Tente de novo!', buttons: [
+      { label: 'Tentar de novo', onClick: () => startChallenge(ch) },
+      { label: 'Sair do desafio', cls: 'ghost', onClick: () => { hideModal(); goHub(); } } ] });
+  }
+  // relógio na tela durante o desafio
+  setInterval(() => {
+    const on = !!(S && S.ch && screen === 'game' && S.state === 'play');
+    $('#chClock').hidden = !on;
+    if (!on) return;
+    const t = (S.clk || 0) * 1000, lim = S.ch.t;
+    $('#chClock').textContent = '⏱ ' + fmtClock(t) + (lim ? ' / ' + fmtClock(lim) : '');
+    $('#chClock').classList.toggle('late', !!lim && t >= lim);
+  }, 200);
+  // janela cheia usada no convite e no resultado
+  function showChal({ title, n, hidden, html, buttons }) {
+    const el = $('#chal'); el.hidden = false;
+    $('#chalTitle').textContent = title;
+    $('#chalBody').innerHTML = html;
+    const box = $('#chalBtns'); box.innerHTML = '';
+    for (const [label, cls, fn] of buttons) { const b = document.createElement('button'); b.textContent = label; b.className = cls; b.onclick = () => { sfx('tap'); fn(); }; box.appendChild(b); }
+    const st = $('#chalStage').getBoundingClientRect();
+    paintArt($('#chalArt'), levelConfig(n), Math.min(280, st.width - 70), Math.max(90, st.height - 60), hidden, Math.min(3, window.devicePixelRatio || 1));
+  }
+  const esc = s => { const d = document.createElement('i'); d.textContent = s; return d.innerHTML; };
+  function showInvite(ch) {
+    const done = () => sessionStorage.removeItem('fmg_ch');
+    setRecord(ch.n, ch.t, false, ch.name);
+    showChal({ title: ch.name + ' desafiou você!', n: ch.n, hidden: true,
+      html: `Vença a fase ${ch.n} em menos de<div class="chal-t">${fmtClock(ch.t)}</div><small>Não gasta vida e não muda sua fase</small>`,
+      buttons: [['Aceitar desafio', 'go', () => { done(); startChallenge(ch); }], ['Agora não', 'ghost', () => { done(); $('#chal').hidden = true; setTimeout(maybeAutoCheckin, 500); }]] });
+  }
+  function showChResult() {
+    if (!S || !S.ch || screen !== 'game') return;
+    const { ch, n, time } = S, share = () => openShare(n, time);
+    if (ch.solo) {
+      showChal({ title: 'Fase concluída!', n, html: `Seu tempo sem ajuda<div class="chal-t">${fmtClock(time)}</div><div class="win-time" id="chalRec"></div>`,
+        buttons: [['Desafiar um amigo', 'or', share], ['Continuar', '', () => leaveChal()]] });
+      paintTimes($('#chalRec'), S); return;
+    }
+    const won = time < ch.t, day = ckToday(), k = day.key + '-' + day.day;
+    let prize = 0;
+    if (won && !ch.paid) {
+      if (!save.chDay || save.chDay.k !== k) save.chDay = { k, c: 0 };
+      if (save.chDay.c < CH_DAY) { prize = CH_COINS; save.chDay.c++; save.coins += prize; }
+      ch.paid = true; Social.add('ch'); persist();
+    }
+    showChal({ title: won ? 'Você ganhou!' : 'Quase!', n,
+      html: `<div class="chal-vs"><div class="${won ? 'w' : ''}">${esc(myName())}<b>${fmtClock(time)}</b></div><div class="${won ? '' : 'w'}">${esc(ch.name)}<b>${fmtClock(ch.t)}</b></div></div>` +
+        (prize ? `<div class="chal-c"><i class="coin"></i>+${prize}</div>` : won ? '' : '<small>Você passou a fase, mas o tempo ainda não bateu.</small>'),
+      buttons: won ? [['Devolver o desafio', 'or', share], ['Continuar jogando', '', () => leaveChal()]]
+        : [['Tentar de novo', 'go', () => startChallenge(ch)], ['Continuar jogando', '', () => leaveChal()]] });
+    if (won) sfx('star');
+  }
+  function leaveChal() { sfx('whoosh'); fade(() => { $('#chal').hidden = true; showHubNow(); }); }
+
+  // ---- compartilhar ----
+  const chLink = (n, t) => location.origin + location.pathname + '#d=' + [n, t, myPid(), encodeURIComponent(save.name || 'Amigo')].join('.');
+  function askName(done) {
+    const inp = document.createElement('input');
+    inp.className = 'nm-in'; inp.maxLength = 14; inp.placeholder = 'Seu nome ou apelido'; inp.value = save.name || ''; inp.setAttribute('aria-label', 'Seu nome ou apelido');
+    showModal({ title: 'Como quer aparecer?', extra: inp, cls: 'top', text: 'Seu amigo vai ver esse nome no desafio e no recorde.', buttons: [
+      { label: 'Pronto', onClick: () => { const v = cleanName(inp.value); if (!v) { sfx('err'); inp.focus(); return; } save.name = v; persist(); hideModal(); if (S && !$('#winCard').hidden) paintTimes($('#winTime'), S); done(); } },
+      { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] });
+    setTimeout(() => inp.focus(), 150);
+  }
+  function openShare(n, t) {
+    if (!save.name) { askName(() => openShare(n, t)); return; }
+    const cv = $('#shrImg'); shareCard(cv, n, t);
+    chImg = null; cv.toBlob(b => { if (b) chImg = new File([b], 'formigueiro-fase-' + n + '.png', { type: 'image/png' }); }, 'image/png');
+    $('#shr').hidden = false;
+    $('#shrWho').textContent = 'Você aparece como ' + save.name;
+    $('#shrGo').onclick = async () => {
+      sfx('tap');
+      const link = chLink(n, t), text = `Venci a fase ${n} do Formigueiro em ${fmtClock(t)}. Duvido você fazer mais rápido! 🐜`;
+      if (navigator.share) {
+        const d = { text: text + '\n' + link };
+        if (chImg && navigator.canShare && navigator.canShare({ files: [chImg] })) d.files = [chImg];
+        try { await navigator.share(d); $('#shr').hidden = true; return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      copyText(text + '\n' + link);
+    };
+    $('#shrCopy').onclick = () => { sfx('tap'); copyText(chLink(n, t)); };
+    $('#shrName').onclick = () => { sfx('tap'); $('#shr').hidden = true; askName(() => openShare(n, t)); };
+    $('#shrClose').onclick = () => { sfx('tap'); $('#shr').hidden = true; };
+  }
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); toast('Desafio copiado! Cole na conversa com seu amigo', 2200); }
+    catch (e) { showModal({ title: 'Copie o desafio', text: t, cls: 'top', buttons: [{ label: 'Fechar', onClick: hideModal }] }); }
+  }
+  function shareCard(cv, n, t) {
+    const W = cv.width = 1080, H = cv.height = 1080, c = cv.getContext('2d'), F = 'Nunito, "Segoe UI", system-ui, sans-serif';
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#d9a063'); g.addColorStop(1, '#a9683a'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(110,64,34,.18)'; c.lineWidth = 5; for (let y = 90; y < H; y += 130) { c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(W * .3, y - 16, W * .6, y + 18, W, y); c.stroke(); }
+    c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const tx = (s, x, y, size, fill, line, al = 'center') => { c.font = `900 ${size}px ${F}`; c.textAlign = al; if (line) { c.strokeStyle = line; c.lineWidth = size * .2; c.strokeText(s, x, y); } c.fillStyle = fill; c.fillText(s, x, y); };
+    c.font = `900 96px ${F}`; const a = c.measureText('Formi').width, b = c.measureText('gueiro').width, x0 = (W - a - b) / 2;
+    c.textAlign = 'left'; c.strokeStyle = '#5e3a1f'; c.lineWidth = 20; c.strokeText('Formigueiro', x0, 92);
+    tx('Formi', x0, 92, 96, '#ffd23a', null, 'left'); tx('gueiro', x0 + a, 92, 96, '#8fe36a', null, 'left');
+    const art = document.createElement('canvas'); paintArt(art, levelConfig(n), 760, 600, false, 1.0);
+    const w = art.width, h = art.height, x = (W - w) / 2, y = 180 + (640 - h) / 2;
+    c.save(); c.translate(W / 2, y + h / 2); c.rotate(-0.03); c.translate(-W / 2, -(y + h / 2));
+    c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 40; c.shadowOffsetY = 18; c.fillStyle = '#8a5530'; c.beginPath(); c.roundRect(x - 48, y - 48, w + 96, h + 96, 18); c.fill(); c.shadowColor = 'transparent';
+    c.fillStyle = '#fbf3e2'; c.beginPath(); c.roundRect(x - 22, y - 22, w + 44, h + 44, 8); c.fill(); c.drawImage(art, x, y); c.restore();
+    c.fillStyle = '#fff8e6'; c.beginPath(); c.roundRect(170, 905, W - 340, 128, 64); c.fill();
+    const line = `${save.name}: fase ${n} em ${fmtClock(t)}`; c.font = `900 52px ${F}`;
+    tx(line, W / 2, 971, Math.min(52, 52 * (W - 420) / c.measureText(line).width), '#5e3a1f');
+  }
+  $('#winChal').addEventListener('click', () => {
+    sfx('tap');
+    if (!S.helped) { openShare(S.n, S.time); return; }
+    const n = S.n;
+    showModal({ title: 'Desafio é sem ajuda', cls: 'top', text: 'Você usou ajuda nesta fase. Jogue de novo sem poderes para marcar seu tempo. Não gasta vida.', buttons: [
+      { label: 'Jogar sem ajuda', onClick: () => startChallenge({ n, solo: true }) },
+      { label: 'Agora não', cls: 'ghost', onClick: hideModal } ] });
+  });
+
+  // ---- link recebido ----
+  function readChallengeLink() {
+    // guardado na aba até a pessoa responder: uma atualização do jogo não perde o convite
+    const raw = /^#d=/.test(location.hash) ? location.hash : sessionStorage.getItem('fmg_ch') || '';
+    const m = /^#d=(\d{1,4})\.(\d{4,7})\.([a-z0-9]{1,8})\.(.+)$/.exec(raw);
+    if (/^#d=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+    sessionStorage.removeItem('fmg_ch');
+    if (!m) return;
+    let name = ''; try { name = cleanName(decodeURIComponent(m[4])); } catch (e) {}
+    const n = +m[1], t = +m[2];
+    if (n < 1 || n > 1000 || t < 5000 || t > 3600000) return;
+    if (m[3] === save.pid) { toast('Esse desafio é seu! Mande o link para um amigo 🐜', 2600); return; }
+    chPending = { n, t, name: name || 'Um amigo' }; sessionStorage.setItem('fmg_ch', raw);
+    tryInvite();
+  }
+  // no meio de uma fase, o convite espera a pessoa voltar ao início
+  function tryInvite() {
+    if (!chPending) return;
+    if (screen !== 'hub' || !$('#modal').hidden || !$('#ck').hidden) { setTimeout(tryInvite, 700); return; }
+    const c = chPending; chPending = null; showInvite(c);
+  }
+  window.addEventListener('hashchange', readChallengeLink);
+
+  // ================= CONTA, PERFIL E MELHORES TEMPOS =================
+  // Joga sem conta (visitante). O progresso sobe sozinho quando há internet; com o Google ele volta
+  // em outro celular. Se o servidor não estiver configurado (online.js), nada disso aparece.
+  let playSec = 0, syncTimer = 0, syncing = false, askedConflict = false;
+  function statAdd(k, n = 1) { const d = (save.dt = save.dt || {}); d[k] = (d[k] || 0) + n; }
+  const syncSoon = (ms = 2500) => { if (!Online.on) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); };
+  async function syncNow(force) {
+    if (!Online.on || syncing || frozen || (save.noSync && !Online.logged) || navigator.onLine === false || (save.level < 2 && !Online.has && playSec < 15)) return false;
+    syncing = true;
+    try {
+      const sec = Math.floor(playSec); playSec -= sec; if (sec) statAdd('s', sec);
+      const day = { ...(save.dt || {}) }, copy = { ...save }; delete copy.dt; delete copy.rev; delete copy.recSent;
+      const r = await Online.call('sync', { p: { save: copy, level: save.level, name: save.name || '', color: save.color || 0, dev: myPid(), rev: save.rev || 0, force: force === true, day } });
+      if (r.conflict) { syncing = false; if (!askedConflict) { askedConflict = true; chooseSave(r); } return false; }
+      save.rev = r.rev;
+      for (const k in day) save.dt[k] = Math.max(0, (save.dt[k] || 0) - day[k]);
+      persist(); await sendRecords();
+      try { await Eventos.after(await Social.flush()); } catch (e) { /* os pontos ficam na fila para a próxima vez */ }
+      syncing = false; return true;
+    } catch (e) {
+      syncing = false;
+      if (e.expired) { save.rev = 0; persist(); toast('Entre de novo na sua conta para guardar o progresso', 2600); }
+      return false;
+    }
+  }
+  async function sendRecords() {
+    const best = save.best || {}, sent = (save.recSent = save.recSent || {}), out = {};
+    for (const n of Object.keys(best)) { if (+n <= 1000 && best[n] !== sent[n]) out[n] = best[n]; if (Object.keys(out).length >= 100) break; }
+    if (!Object.keys(out).length) return;
+    await Online.call('submit_records', { p: out });
+    Object.assign(sent, out); persist();
+  }
+  // dois progressos diferentes: a pessoa escolhe
+  function chooseSave(r) {
+    if (screen !== 'hub' || !$('#modal').hidden || document.querySelector('.ad-mock')) { setTimeout(() => chooseSave(r), 800); return; }
+    showModal({ title: 'Qual progresso continuar?', text: 'Sua conta tem um progresso diferente do que está neste celular. O outro será substituído.', buttons: [
+      { label: 'O da conta: fase ' + r.level, onClick: () => useRemote(r) },
+      { label: 'O deste celular: fase ' + save.level, cls: 'ghost', onClick: async () => { hideModal(); toast(await syncNow(true) ? 'Progresso guardado ✓' : 'Sem internet: tente de novo depois', 1800); askedConflict = false; } } ] });
+  }
+  function useRemote(r) {
+    const s = { ...r.save, rev: r.rev, midLevel: false, dt: {}, recSent: {} };
+    for (const k of ['pid', 'ckOff', 'sfxVol', 'musicVol', 'sound', 'music', 'sfxVolLast', 'musicVolLast', 'noGoogle']) if (save[k] !== undefined) s[k] = save[k]; else delete s[k];
+    if (save.noAds) s.noAds = true;      // compra feita neste aparelho não se perde na troca
+    frozen = true; localStorage.setItem(SAVE_KEY, JSON.stringify(s)); location.reload();
+  }
+  async function googleIn() {
+    if (navigator.onLine === false) { toast('Conecte-se à internet para isso', 1600); return; }
+    toast('Abrindo o Google…', 2500);
+    try { if (Online.has) { await syncNow(); const c = await Online.call('make_claim', {}); if (c) sessionStorage.setItem('fmg_claim', c); } } catch (e) {}
+    persist(); Online.signIn();
+  }
+  async function bootOnline() {
+    $('#btnPerfil').hidden = $('#btnAmigos').hidden = $('[data-tab="rank"]').hidden = !Online.on;
+    if (!Online.on) return;
+    const first = setInterval(() => { if (Online.has) clearInterval(first); else syncNow(); }, 8000);   // conta também quem para já na fase 1
+    const back = Online.takeReturn();
+    if (back === 'erro') toast('Não deu para entrar com o Google. Tente de novo.', 2600);
+    if (back !== 'ok') { syncSoon(3500); setTimeout(maybeAskGoogle, 1600); return; }
+    toast('Entrando…', 2500);
+    try {
+      const c = sessionStorage.getItem('fmg_claim'); sessionStorage.removeItem('fmg_claim');
+      if (c) await Online.call('claim_guest', { p_code: c });
+      const r = await Online.call('my_save', {});
+      save.rev = 0; save.recSent = {}; persist();
+      if (r && r.save && r.level > 1 && save.level <= 1) { useRemote(r); return; }
+      if (r && r.save && r.save.pid !== save.pid) { askedConflict = true; chooseSave(r); return; }
+      toast(await syncNow(true) ? 'Pronto! Seu progresso está guardado ✓' : 'Você entrou. O progresso será guardado quando houver internet.', 2600);
+    } catch (e) { toast('Sem conexão. O progresso será guardado depois.', 2400); syncSoon(8000); }
+  }
+  // convite: na fase 11 e depois a cada 15 fases; nunca por cima de outra janela
+  function maybeAskGoogle() {
+    if (!Online.on || Online.logged || save.level < 11 || save.level < (save.noGoogle || 0)) return;
+    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
+    save.noGoogle = save.level + 15; persist(); askGoogle();
+  }
+  function askGoogle() {
+    const ex = document.createElement('div'); ex.className = 'pf-av big'; ex.innerHTML = Colony.face(save.color || 0);
+    showModal({ title: 'Não perca seu formigueiro!', extra: ex, text: 'Se trocar de celular, tudo volta: fases, moedas, poderes e formigas.', buttons: [
+      { label: 'Entrar com Google', cls: 'goog', onClick: () => { hideModal(); googleIn(); } },
+      { label: 'Agora não', cls: 'ghost', onClick: hideModal } ] });
+  }
+  // ---- perfil ----
+  function renderProf() {
+    const c = save.color || 0;
+    $('#pfAv').innerHTML = Colony.face(c);
+    $('#pfName').textContent = save.name || 'Escolha seu nome';
+    $('#pfCols').innerHTML = Colony.colors.map((x, i) => `<button class="${i === c ? 'on' : ''}" data-c="${i}" aria-label="Cor ${i + 1}">${Colony.face(i)}</button>`).join('');
+    const on = Online.logged;
+    $('#pfSt').textContent = on ? '✓ Progresso guardado na sua conta Google' : 'Progresso só neste celular'; $('#pfSt').className = on ? 'ok' : '';
+    $('#pfIn').hidden = on; $('#pfOut').hidden = !on; $('#pfDel').hidden = !Online.has;
+  }
+  $('#btnPerfil').addEventListener('click', () => { sfx('tap'); Social.mine(); });
+  $('#btnAmigos').addEventListener('click', () => { sfx('tap'); Social.show('amigos'); });
+  $('#pfClose').addEventListener('click', () => { sfx('tap'); $('#prof').hidden = true; Social.edited(); });
+  $('#pfCols').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx('tap'); save.color = +b.dataset.c; persist(); renderProf(); syncSoon(); });
+  $('#pfEdit').addEventListener('click', () => { sfx('tap'); askName(() => { renderProf(); syncSoon(); }); });
+  $('#pfIn').addEventListener('click', () => { sfx('tap'); googleIn(); });
+  $('#pfOut').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Sair da conta?', text: 'O progresso continua neste celular e guardado na conta.', buttons: [
+    { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
+    { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
+  $('#pfDel').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Apagar meus dados?', text: 'Apaga do servidor sua conta, seu progresso guardado e seus recordes. Não dá para desfazer. O jogo neste celular continua.', buttons: [
+    { label: 'Apagar para sempre', cls: 'danger', onClick: async () => { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } } },
+    { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
+  // ---- melhores tempos da fase (na vitória) ----
+  let topId = 0;
+  async function showTop(n, mine) {
+    const el = $('#winTop'), id = ++topId;
+    el.hidden = !Online.on || (save.noSync && !Online.logged) || n > 1000 || navigator.onLine === false || window.innerHeight < 720;
+    if (el.hidden) return;
+    const line = (pos, name, ms, me) => { const r = document.createElement('div'); if (me) r.className = 'me'; for (const [t, x] of [['b', pos], ['span', name], ['i', ms]]) { const k = document.createElement(t); k.textContent = x; r.appendChild(k); } return r; };
+    el.replaceChildren(line('🏆', 'Buscando os melhores…', ''));
+    try {
+      if (mine) await sendRecords();
+      const r = await Online.call('top_records', { p_level: n });
+      if (id !== topId) return;
+      const rows = r.top.map((t, i) => line(i + 1, t.me ? myName() : t.n, fmtClock(t.ms), t.me));
+      if (r.me && r.me.pos > 3) rows.splice(2, 1, line(r.me.pos, myName(), fmtClock(r.me.ms), true));
+      el.replaceChildren(...(rows.length ? rows : [line('🏆', 'Ninguém marcou tempo ainda', '')]));
+    } catch (e) { if (id === topId) el.replaceChildren(line('🏆', 'Sem conexão para ver os melhores', '')); }
+  }
+  window.addEventListener('online', () => syncSoon(2000));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) syncNow(); });
+
+  // ================= SEU FORMIGUEIRO =================
+  // Cada fase vencida = 1 formiga. Elas trabalham COL_HOURS horas (mesmo com o jogo fechado) e
+  // param até a pessoa recolher. Rende moedas e, com sorte, 1 poder. A hora vem da internet.
+  const COL_HOURS = 3, COL_COINS = 3, COL_POWER = 0.03;
+  let colBusy = false, colTimer = 0, colLast = 0;
+  const colNow = () => Date.now() + (save.ckOff || 0);
+  const colAnts = () => Math.max(0, save.level - 1);
+  function colState() {
+    const n = colAnts(), now = colNow();
+    if (!save.col) save.col = { t: 0 };
+    if (n > 0 && (!save.col.t || save.col.t > now + 60000)) { save.col.t = now; persist(); }   // 1ª formiga, ou relógio mexido
+    const frac = n ? Math.max(0, Math.min(1, (now - save.col.t) / (COL_HOURS * 3600e3))) : 0;
+    const full = n ? Math.round(COL_COINS * Math.sqrt(n)) : 0;      // cresce sempre, cada vez mais devagar
+    return { n, frac, full, coins: Math.floor(full * frac + 1e-6), left: COL_HOURS * 3600e3 * (1 - frac) };
+  }
+  const colFull = () => colState().frac >= 1;
+  function renderCol() {
+    const c = colState(), done = c.frac >= 1, min = Math.ceil(c.left / 60000);
+    $('#colAnts').textContent = '🐜 ' + c.n;
+    if (!coinHold) $('#colCoins b').textContent = save.coins;
+    $('#colSt').textContent = !c.n ? 'Seu formigueiro está vazio' : done ? 'As formigas pararam 😴' : 'Formigas trabalhando';
+    $('#colLeft').textContent = !c.n ? '' : done ? 'Cheio!' : 'param em ' + (min >= 60 ? Math.floor(min / 60) + 'h' + String(min % 60).padStart(2, '0') : min + ' min');
+    $('#colBar').style.width = c.frac * 100 + '%';
+    $('#colBar').classList.toggle('full', done);
+    $('#colGot').innerHTML = `<i class="coin"></i>${c.coins}<small>de ${c.full}</small>`;
+    $('#colInfo').textContent = !c.n ? 'Vença a primeira fase para ganhar sua primeira formiga.' : `Cada vitória traz mais 1 formiga · até ${COL_POWER * 100}% de chance de achar um poder`;
+    $('#colGo').disabled = $('#colDbl').disabled = colBusy || c.coins < 1;
+    $('#colGo').textContent = done ? 'Recolher e voltar ao trabalho' : 'Recolher';
+    $('#col').classList.toggle('stop', done);
+  }
+  function openCol() {
+    sfx('tap'); $('#col').hidden = false; colBusy = false;
+    Colony.mount($('#colScene')); Colony.draw(colAnts()); Colony.step(0);
+    // já abre mostrando a sala mais funda que a pessoa tem
+    const last = Colony.rooms.filter(r => colAnts() >= r.at).pop(), sc = $('#colScroll');
+    sc.scrollTop = last ? Math.max(0, last.y * $('#colScene').clientWidth / 390 + 90 - (CH - 235)) : 0;
+    renderCol(); refreshHud(); syncTime().then(() => { if (!$('#col').hidden) renderCol(); });
+    clearInterval(colTimer); colTimer = setInterval(() => { if (!colBusy) renderCol(); }, 1000);
+    colLast = performance.now(); requestAnimationFrame(colTick);
+  }
+  function colTick(t) {
+    if ($('#col').hidden) return;
+    const d = Math.min(0.05, Math.max(0, (t - colLast) / 1000)); colLast = t;
+    if (!$('#col').classList.contains('stop')) Colony.step(d);
+    requestAnimationFrame(colTick);
+  }
+  function closeCol() { if (colBusy) return; $('#col').hidden = true; clearInterval(colTimer); refreshHud(); }
+  async function collectCol(dbl) {
+    if (colBusy) return;
+    colBusy = true; renderCol();
+    const end = () => { colBusy = false; renderCol(); refreshHud(); };
+    if (!(await ckNeedOnline())) { end(); return; }
+    if (dbl && !(await ad('dobrar_formigueiro'))) { end(); return; }
+    const c = colState(); if (c.coins < 1) { end(); return; }
+    save.col.t = colNow();
+    const rw = { coins: c.coins * (dbl ? 2 : 1) };
+    const ks = Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]);
+    if (ks.length && Math.random() < COL_POWER * c.frac) rw.b = [ks[Math.floor(Math.random() * ks.length)]];
+    renderCol(); sfx(rw.b ? 'win' : 'star'); sparks($('#colGot'));
+    if (rw.b) toast('As formigas acharam 1 ' + BOOSTER_NAMES[rw.b[0]] + '! 🎁', 2200);
+    giveReward(rw, $('#colGot'), end);
+  }
+  $('#btnFormigueiro').addEventListener('click', openCol);
+  $('#colClose').addEventListener('click', closeCol);
+  $('#colGo').addEventListener('click', () => collectCol(false));
+  $('#colDbl').addEventListener('click', () => collectCol(true));
+
+  // ================= PRESENTE DAS FORMIGAS =================
+  // 3 derrotas seguidas na mesma fase: 1 poder de graça, uma vez por fase. O poder depende só
+  // do número da fase (igual para todo mundo).
+  const GIFT_AFTER = 3;
+  function countFail(n) {
+    if (!save.fails || save.fails.n !== n) save.fails = { n, c: 0 };
+    save.fails.c++;
+    const ks = Object.keys(POWER_AT).filter(k => n >= POWER_AT[k]);
+    if (save.fails.c >= GIFT_AFTER && ks.length && !save.fails.got) save.fails.gift = ks[Math.floor(mulberry32(n * 7001 + 3)() * ks.length)];
+    persist();
+  }
+  // aparece quando a fase recomeça, depois de qualquer outro aviso
+  function offerGift() {
+    const st = S, f = save.fails;
+    if (!f || !f.gift || f.got || f.n !== st.n) return;
+    const wait = () => {
+      if (S !== st || screen !== 'game' || st.state !== 'play') return;
+      if (st.intro < 1 || recoverPending || !$('#modal').hidden || document.querySelector('.ad-mock')) { setTimeout(wait, 300); return; }
+      const k = f.gift, ex = document.createElement('div');
+      ex.className = 'gift-pw'; ex.innerHTML = boosterSvg(k) + '<b>+1</b>';
+      sfx('star');
+      showModal({
+        title: 'As formigas trouxeram um presente 🎁', extra: ex, cls: 'gift',
+        text: BOOSTER_NAMES[k] + ' de graça para ajudar nesta fase!',
+        buttons: [{ label: 'Pegar', onClick: () => {
+          if (f.got) return;
+          f.got = true; save.boosters[k]++; persist(); hideModal(); refreshHud();
+          floatPlus(document.querySelector(`#boosters [data-b="${k}"]`), `${boosterSvg(k)}+1 ${BOOSTER_NAMES[k]}`, 100);
+          sfx('win');
+        } }],
+      });
+    };
+    setTimeout(wait, 1100);
+  }
+
+  // ================= PRIMEIRAS FASES =================
+  // cada poder fica com cadeado até a sua fase; lá chega 1 grátis, com uma mão mostrando onde tocar
+  const POWER_AT = { slot: 3, shuffle: 5, grab: 7, vacuum: 8 };
+  const powerLocked = k => (S ? S.n : save.level) < POWER_AT[k] && save.level < POWER_AT[k];
+  const TUT = {
+    1: { box: b => true, h: 'Toque numa caixa', t: 'As formigas buscam os blocos dessa cor.' },
+    2: { slots: true, h: 'Cuidado com as vagas', t: 'Se todas encherem de caixas paradas, você perde.' },
+    3: { power: 'slot', h: 'Vaga extra', t: 'Abre mais um lugar para caixas. Esta é grátis!' },
+    4: { box: b => b.hidden, h: 'Caixa escondida', t: 'A cor só aparece quando ela chega na frente.' },
+    5: { power: 'shuffle', h: 'Embaralhar', t: 'Mistura toda a fila. Este é grátis!' },
+    6: { box: b => b.group != null, h: 'Caixas ligadas', t: 'Só saem juntas, quando todas estão na frente.' },
+    7: { power: 'grab', h: 'Gancho', t: 'Puxa uma caixa do fundo da fila. Este é grátis!' },
+    8: { power: 'vacuum', h: 'Ímã', t: 'Some com todos os blocos de uma cor. Este é grátis!' },
+  };
+  const HAND = '<svg viewBox="0 0 48 56"><path d="M18 30 V8 a4.5 4.5 0 0 1 9 0 V24 a4 4 0 0 1 7 1 a4 4 0 0 1 6.500 2 a3.500 3.500 0 0 1 4 3.500 V40 C44.500 49 38 53 30 53 C22 53 19 49 15.500 44 L8 34 a4 4 0 0 1 6 -5.500 Z" fill="#fff" stroke="#5e3a1f" stroke-width="2.600" stroke-linejoin="round"/></svg>';
+  let tut = null, tutTimer = 0;
+  function startTut(n) {
+    closeTut(false); clearTimeout(tutTimer);
+    const d = TUT[n]; if (!d || n !== save.level || (save.tut && save.tut[n])) return;
+    const st = S;
+    tutTimer = setTimeout(() => {
+      if (S !== st || screen !== 'game' || S.state !== 'play') return;
+      if (d.power && !(save.tutGift || {})[n]) { (save.tutGift = save.tutGift || {})[n] = true; save.boosters[d.power]++; persist(); }
+      tut = { n, d, st };
+      $('#tut .tb').innerHTML = `<b>${d.h}</b><span>${d.t}</span>`;
+      $('#tut .th').innerHTML = HAND;
+      if (!placeTut()) { tut = null; return; }
+      $('#tut').hidden = false;
+    }, 1300);
+  }
+  // onde a mão aponta (acompanha a tela); false se não há o que mostrar
+  function tutTarget() {
+    const d = tut.d;
+    if (d.power) { const r = document.querySelector(`#boosters [data-b="${d.power}"]`).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+    if (d.slots) { const a = slotRect(0), b = slotRect(S.slots.length - 1); return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: a.h }; }
+    for (let k = 0; k < L.visible; k++) for (let c = 0; c < S.columns.length; c++) {
+      const b = S.columns[c][k]; if (b && d.box(b)) return queueRect(c, k);
+    }
+    return null;
+  }
+  function placeTut() {
+    const r = tutTarget(); if (!r) return false;
+    const cx = r.x + r.w / 2, bub = $('#tut .tb'), hand = $('#tut .th');
+    hand.style.left = (cx - 6) + 'px'; hand.style.top = (r.y + r.h * 0.45) + 'px';
+    const w = Math.min(250, CW - 24), left = Math.max(12, Math.min(CW - w - 12, cx - w / 2));
+    bub.style.width = w + 'px'; bub.style.left = left + 'px'; bub.style.bottom = (CH - r.y + 14) + 'px';
+    bub.style.setProperty('--ax', (cx - left) + 'px');
+    return true;
+  }
+  function closeTut(seen = true) {
+    if (!tut) return;
+    if (seen) { (save.tut = save.tut || {})[tut.n] = true; persist(); }
+    tut = null; $('#tut').hidden = true;
+  }
+  // tocar no jogo fecha a dica (na fase 1, só depois de tocar numa caixa)
+  cvs.addEventListener('pointerdown', () => { if (tut && !(tut.n === 1 && S && !S.slots.some(Boolean))) closeTut(); });
+  setInterval(() => {
+    if (!tut) return;
+    if (S !== tut.st || screen !== 'game' || S.state !== 'play') { closeTut(false); return; }
+    if (!placeTut()) closeTut();
+  }, 200);
+
+  // ================= MISSÕES =================
+  // 3 missões por período de 6 h (00h, 06h, 12h, 18h de Brasília, pela hora do servidor), iguais
+  // para todo mundo. O que não foi pego até a troca se perde. Sem internet o progresso não conta.
+  const MS_LEN = 6 * 3600e3, MS_POW = ['grab', 'shuffle', 'slot', 'vacuum'];
+  const MS_IC = {
+    flag: '<svg viewBox="0 0 32 32"><rect x="7" y="4" width="3.5" height="25" rx="1.7" fill="#8a5530"/><path d="M10 5 H27 L22.5 11.5 L27 18 H10 Z" fill="#3e8ef7" stroke="#2a6cc4" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    box: '<svg viewBox="0 0 32 32"><rect x="4" y="8" width="24" height="20" rx="5" fill="DK"/><rect x="4" y="5" width="24" height="20" rx="5" fill="LT"/><path d="M10 15.5 L14.5 20 L22.5 11" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cubes: '<svg viewBox="0 0 32 32"><rect x="10" y="4" width="12" height="11" rx="3" fill="#e5484d"/><rect x="3" y="17" width="12" height="11" rx="3" fill="#46a758"/><rect x="17" y="17" width="12" height="11" rx="3" fill="#3e8ef7"/></svg>',
+    bolt: '<svg viewBox="0 0 32 32"><path d="M18 2 L6 18 H14 L12 30 L26 12 H17.5 Z" fill="#8e4ec6" stroke="#6a34a0" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    fire: '<svg viewBox="0 0 32 32"><path d="M16 2 C18 8 26 11 26 20 A10 10 0 0 1 6 20 C6 15 9 13 10 9 C12 10 13 12 13 14 C15 11 16 7 16 2 Z" fill="#e5484d"/><path d="M16 14 C17 18 21 19 21 23 A5 5 0 0 1 11 23 C11 20 14 18 16 14 Z" fill="#ffd23a"/></svg>',
+  };
+  const msBox = (lt, dk) => MS_IC.box.replace('LT', lt).replace('DK', dk);
+  // família da cor da caixa (as três usadas aparecem em 80 a 90% das fases)
+  function colorFam(h) {
+    const n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, M = Math.max(r, g, b), d = M - Math.min(r, g, b);
+    if (M < 70 || d / M < 0.18) return '';
+    let H = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; H *= 60;
+    return H >= 42 && H < 68 ? 'amarelo' : H >= 68 && H < 165 ? 'verde' : H >= 165 && H < 255 ? 'azul' : '';
+  }
+  const MS_KINDS = {
+    win2: { ev: 'win', of: 2, t: 'Vença 2 fases', ic: MS_IC.flag },
+    blk: { ev: 'block', of: 500, t: 'Entregue 500 blocos', ic: MS_IC.cubes },
+    win4: { ev: 'win', of: 4, t: 'Vença 4 fases', ic: MS_IC.flag },
+    pow: { ev: 'power', of: 2, t: 'Use 2 poderes', ic: MS_IC.bolt },
+    azul: { ev: 'box', of: 20, t: 'Encha 20 caixas azuis', ic: msBox('#3e8ef7', '#2a6cc4'), ok: c => c === 'azul' },
+    verde: { ev: 'box', of: 20, t: 'Encha 20 caixas verdes', ic: msBox('#46a758', '#2f7a3e'), ok: c => c === 'verde' },
+    amarelo: { ev: 'box', of: 20, t: 'Encha 20 caixas amarelas', ic: msBox('#ffb02e', '#c77a12'), ok: c => c === 'amarelo' },
+    seg3: { ev: 'win', of: 3, t: 'Vença 3 fases seguidas', ic: MS_IC.fire, streak: true },
+    hard: { ev: 'win', of: 1, t: 'Vença 1 fase difícil sem poderes', ic: MS_IC.fire, ok: w => w.hard && !w.power },
+  };
+  const MS_POOL = [['win2', 'blk'], ['win4', 'pow', 'azul', 'verde', 'amarelo'], ['seg3', 'hard']];
+  const MS_LV = ['f', 'm', 'd'];
+  const msNow = () => Date.now() + (save.ckOff || 0) - 3 * 3600e3;
+  const msLeft = () => MS_LEN - msNow() % MS_LEN;
+  function msState() {
+    const p = Math.floor(msNow() / MS_LEN);
+    if (!save.ms || save.ms.p !== p) {
+      const rng = mulberry32((p * 7349 + 11) >>> 0);
+      const k = MS_POOL.map(a => a[Math.floor(rng() * a.length)]);
+      if (k[0] === 'win2' && k[1] === 'win4') k[1] = 'pow';     // evita duas missões quase iguais
+      save.ms = { p, m: k.map(x => ({ k: x, n: 0, got: false })), swap: false, chest: false, dbl: false };
+    }
+    return save.ms;
+  }
+  const msReward = i => i === 0 ? { coins: 15 } : i === 1 ? { coins: 30 } : { b: [MS_POW[msState().p % 4]] };
+  const msChestRw = () => ({ coins: 50, b: [MS_POW[(msState().p + 2) % 4]] });
+  const msFull = m => m.n >= MS_KINDS[m.k].of;
+  function msCanClaim() {
+    const st = msState();
+    return ckOnline && (st.m.some(m => msFull(m) && !m.got) || (!st.chest && st.m.every(m => m.got)));
+  }
+  // progresso: 'win' (dados da vitória), 'block', 'box' (família da cor), 'power'
+  function msEvent(ev, data) {
+    if (!ckOnline || (S && S.dry)) return;
+    for (const m of msState().m) {
+      const k = MS_KINDS[m.k];
+      if (k.ev !== ev || msFull(m) || (k.ok && !k.ok(data))) continue;
+      m.n++;
+      if (msFull(m)) { persist(); msNote(k); }
+    }
+  }
+  function msLose() { if (save.ms) save.ms.m.forEach(m => { if (MS_KINDS[m.k].streak && !msFull(m)) m.n = 0; }); }
+  function msPower() { if (S) S.power = true; msEvent('power'); }
+  // aviso pequeno de missão completa (um de cada vez)
+  const msNotes = []; let msNoting = false;
+  function msNote(k) { msNotes.push(k); if (!msNoting) msNextNote(); }
+  function msNextNote() {
+    const k = msNotes.shift(); if (!k) { msNoting = false; return; }
+    msNoting = true;
+    const el = $('#msNote');
+    el.innerHTML = `${k.ic}<span><small>${k.small || 'Missão completa!'}</small>${k.t}</span>`;
+    el.classList.add('show'); sfx('star');
+    setTimeout(() => el.classList.remove('show'), 2400);
+    setTimeout(msNextNote, 2800);
+  }
+  let msBusy = false, msPick = false;
+  function msTime() {
+    const t = Math.ceil(msLeft() / 60000), h = Math.floor(t / 60), m = t % 60;
+    return !ckOnline ? 'Sem internet: o progresso não conta' : 'Novas em ' + (h ? h + 'h ' + String(m).padStart(2, '0') + 'min' : m + 'min');
+  }
+  function renderMs() {
+    const st = msState();
+    $('#msSub').textContent = msTime();
+    $('#msList').innerHTML = st.m.map((m, i) => {
+      const k = MS_KINDS[m.k], full = msFull(m), rw = msReward(i);
+      const cls = m.got ? 'done' : full ? 'ready' : msPick ? 'pick' : '';
+      const right = m.got ? '<span class="ok">✓</span>' : full ? `<button class="get" data-g="${i}"${ckOnline ? '' : ' disabled'}>Pegar</button>`
+        : rw.coins ? `<i class="coin"></i>${rw.coins}` : boosterSvg(rw.b[0]) + '+1';
+      return `<div class="ms-c ${MS_LV[i]} ${cls}" data-i="${i}"><span class="ico">${k.ic}</span><span class="tx"><b>${k.t}</b><span class="ms-bar"><i style="width:${m.n / k.of * 100}%"></i><span>${m.n} de ${k.of}</span></span></span><span class="ms-rw">${right}</span></div>`;
+    }).join('');
+    const got = st.m.filter(m => m.got).length, all = got === 3, dis = ckOnline ? '' : ' disabled';
+    $('#msFin').innerHTML = `<button class="ck-chest${st.chest ? ' open' : all ? ' next' : ''}" id="msChest" aria-label="Ver o que tem no baú">${chestImg(2)}</button><div class="r">` +
+      (st.chest ? (st.dbl ? '<b>Baú aberto! Volte na próxima troca.</b>' : `<button class="ck-go" id="msDbl"${dis}>📺 Dobrar prêmio</button>`)
+        : all ? `<button class="ck-go" id="msOpen"${dis}>Abrir baú</button>`
+        : `<b>Complete as 3 e abra o baú</b><div class="ms-seg">${[0, 1, 2].map(i => `<i class="${i < got ? 'on' : ''}"></i>`).join('')}</div>`) + '</div>';
+    const sw = $('#msSwap');
+    sw.hidden = st.swap || !ckOnline || st.m.every(msFull);
+    sw.textContent = msPick ? 'Toque na missão que quer trocar' : '📺 Trocar uma missão';
+  }
+  function msTip(title) {
+    const t = $('#msTip'), st = msState();
+    if (!title && !t.hidden) { t.hidden = true; return; }
+    t.innerHTML = `<h4>${title || 'Baú das missões'}</h4><div class="st">${title ? 'Recompensas recebidas' : st.chest ? 'Já aberto ✓' : 'Pegue os 3 prêmios para abrir'}</div><div class="rws">${rwChips(msChestRw())}</div>`;
+    t.style.top = ($('#msFin').offsetTop + 78) + 'px'; t.style.setProperty('--ax', '40px'); t.hidden = false;
+  }
+  function openMissoes() {
+    msPick = false; $('#msTip').hidden = true; renderMs(); $('#ms').hidden = false; syncTime();
+  }
+  function closeMissoes() { if (!msBusy) $('#ms').hidden = true; }
+  const msEnd = () => { msBusy = false; persist(); renderMs(); };
+  // confere a internet e se o período ainda é o mesmo antes de pagar
+  async function msGuard() {
+    const p = msState().p;
+    if (!(await ckNeedOnline())) { msEnd(); return false; }
+    if (msState().p !== p) { toast('As missões acabaram de mudar', 1800); msEnd(); return false; }
+    return true;
+  }
+  async function msClaim(i) {
+    msBusy = true;
+    if (!(await msGuard())) return;
+    const m = msState().m[i]; if (m.got || !msFull(m)) { msEnd(); return; }
+    m.got = true; Social.add('ms'); sfx('star'); Loja.leaves(LOJA.folhas.missao);
+    giveReward(msReward(i), $(`#msList .ms-c[data-i="${i}"] .ms-rw`), msEnd);
+    renderMs();
+  }
+  async function msOpenChest() {
+    msBusy = true;
+    if (!(await msGuard())) return;
+    const st = msState(); if (st.chest || !st.m.every(m => m.got)) { msEnd(); return; }
+    st.chest = true; persist();
+    const b = $('#msChest'); b.classList.remove('next'); b.classList.add('shake');
+    setTimeout(() => { b.classList.add('open'); sparks(b); sfx('win'); msTip('Baú aberto!'); giveReward(msChestRw(), b, msEnd); }, 700);
+  }
+  async function msDouble() {
+    msBusy = true;
+    if (!(await msGuard())) return;
+    const st = msState(), rw = msChestRw(); if (!st.chest || st.dbl) { msEnd(); return; }
+    if (!(await ad('dobrar_bau_missoes'))) { msEnd(); return; }
+    st.dbl = true; sparks($('#msChest')); sfx('win'); msTip('Prêmio dobrado!');
+    giveReward(rw, $('#msChest'), msEnd);
+  }
+  async function msSwapOne(i) {
+    msPick = false; msBusy = true;
+    if (!(await msGuard())) return;
+    const st = msState(), m = st.m[i]; if (st.swap || msFull(m)) { msEnd(); return; }
+    if (!(await ad('trocar_missao'))) { msEnd(); return; }
+    if (msState() === st) {
+      const a = MS_POOL[i], used = st.m.map(x => x.k);
+      let j = a.indexOf(m.k); do j = (j + 1) % a.length; while (a[j] !== m.k && a[j] === 'win4' && used.includes('win2'));
+      st.m[i] = { k: a[j], n: 0, got: false }; st.swap = true;
+    }
+    msEnd();
+  }
+  $('#btnMissoes').addEventListener('click', openMissoes);
+  $('#msClose').addEventListener('click', closeMissoes);
+  $('#ms').addEventListener('click', e => {
+    if (e.target.id === 'ms') { closeMissoes(); return; }
+    if (msBusy) return;
+    if (e.target.closest('#msChest')) { msTip(); return; }
+    $('#msTip').hidden = true;
+    const g = e.target.closest('.get'), p = e.target.closest('.pick');
+    if (g) msClaim(+g.dataset.g);
+    else if (e.target.closest('#msOpen')) msOpenChest();
+    else if (e.target.closest('#msDbl')) msDouble();
+    else if (e.target.id === 'msSwap') { msPick = !msPick; renderMs(); }
+    else if (p) msSwapOne(+p.dataset.i);
+  });
+  // relógio da janela, troca de período com ela aberta e nova tentativa de conexão
+  setInterval(() => {
+    if ($('#ms').hidden || msBusy) return;
+    const p = save.ms && save.ms.p; msState();
+    if (save.ms.p !== p) { msPick = false; persist(); renderMs(); } else $('#msSub').textContent = msTime();
+  }, 1000);
+  setInterval(() => { if (!ckOnline && navigator.onLine !== false) syncTime(); }, 60000);
+
   // ================= UI =================
+  let hubStreakShown = -1;
   function refreshHud() {
-    $('#lvl').textContent = 'Fase ' + (S ? S.n : save.level);
-    const coinsHtml = '<i class="coin"></i>' + (save.coins - coinHold);
-    const livesTxt = '❤️ ' + save.lives + (save.lives < MAX_LIVES && save.livesAt ? ' · ' + fmtTime(save.livesAt - Date.now()) : (save.lives >= MAX_LIVES ? ' Cheio' : ''));
-    $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml;
-    $('#lives').textContent = livesTxt; $('#hubLives').textContent = livesTxt;
+    $('#lvl').textContent = S && S.dd ? 'Dia ' + S.dd.d : 'Fase ' + (S ? S.n : save.level);
+    const curto = n => n >= 100000 ? Math.floor(n / 1000) + ' mil' : n.toLocaleString('pt-BR');
+    const coinsHtml = '<i class="coin"></i>' + curto(save.coins - coinHold);
+    // vidas: 5 corações (os que faltam ficam apagados) e o tempo da próxima ao lado
+    const livesHtml = Loja.infLives() ? `<span class="lvinf">${Loja.img('vida')}∞${Loja.isQueen() ? '' : ' ' + fmtLong(Loja.infLeft())}</span>` : Array.from({ length: MAX_LIVES }, (_, i) => `<i class="hrt${i < save.lives ? '' : ' off'}">❤️</i>`).join('') +
+      (save.lives < MAX_LIVES && save.livesAt ? `<span class="lt">${fmtTime(save.livesAt - Date.now())}</span>` : '');
+    $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml; $('#hubMel').innerHTML = Loja.img('mel') + curto(save.mel || 0);
+    document.querySelectorAll('.lj [data-m] b').forEach(b => { b.textContent = (save.mel || 0).toLocaleString('pt-BR'); });
+    $('#btnHoje .dot').hidden = !Hoje.dot();
+    if ($('#hubLives').innerHTML !== livesHtml) $('#hubLives').innerHTML = livesHtml;
+    X1.botao();
     $('#btnPlayTxt').textContent = 'Fase ' + save.level;
+    $('#btnCheckin .dot').hidden = !(ckCanClaim() || (HOJE.bolinhaVideo && ckOnline && ckMissed().length));      // dia perdido se recupera com vídeo
+    $('#btnMissoes .dot').hidden = !(msCanClaim() || (HOJE.bolinhaVideo && ckOnline && save.ms && save.ms.chest && !save.ms.dbl));      // dobrar o baú
+    $('#btnFormigueiro .dot').hidden = !colFull();
+    $('#btnEventos .dot').hidden = !Eventos.dot();
+    const ld = Loja.dots(), sd = Social.dots();
+    $('#btnAmigos .dot').hidden = !sd.amigos; $('#btnPerfil .dot').hidden = !sd.perfil;
+    const pd = Loja.passeDias(), pf = $('#btnPasse .falta'); pf.textContent = pd === 1 ? '1 dia' : pd + ' dias'; pf.classList.toggle('ja', pd <= 3);
+    $('#btnPasse .dot').hidden = !ld.passe; $('#btnBaus .dot').hidden = !ld.baus; $('#tabbar [data-tab="shop"] .dot').hidden = !ld.shop;
+    document.querySelectorAll('.lj [data-c] b').forEach(b => { b.textContent = (save.coins - coinHold).toLocaleString('pt-BR'); });
+    const sk = save.streak || 0;
+    if (sk !== hubStreakShown) { if ((sk >= 1) !== (hubStreakShown >= 1)) hub.cv = null; hubStreakShown = sk; const el = $('#hubStreak'); el.hidden = sk < 1; if (sk >= 1) paintStreak(el, sk, false, true); }
     const tl = turboLeft();
-    $('#btnSpeed').textContent = tl > 0 ? '⏩ ' + fmtTime(turboLeft()) : '⏩📺';
+    $('#spdTime').textContent = tl > 0 ? fmtTime(tl) : '';
+    $('#btnSpeed').classList.toggle('ad', tl <= 0);
     $('#btnSpeed').classList.toggle('on', tl > 0 || !!(S && S.auto));
     document.querySelectorAll('#boosters button').forEach(el => {
       const n = save.boosters[el.dataset.b];
       const bd = el.querySelector('.bd');
       bd.textContent = n > 0 ? n : '📺';
       bd.classList.toggle('adbadge', n <= 0);
+      const lk = powerLocked(el.dataset.b);
+      el.classList.toggle('locked', lk); if (lk) bd.textContent = '🔒';
     });
   }
   setInterval(() => { tickLives(); refreshHud(); }, 1000);
@@ -2013,7 +3127,7 @@
     box.innerHTML = '';
     for (const b of buttons) {
       const el = document.createElement('button');
-      el.textContent = b.label;
+      if (b.html) el.innerHTML = b.html; else el.textContent = b.label;
       if (b.sub) { const s = document.createElement('small'); s.textContent = b.sub; el.appendChild(s); }
       if (b.cls) el.className = b.cls;
       if (b.disabled) el.disabled = true;
@@ -2022,7 +3136,7 @@
     }
     m.hidden = false;
   }
-  function hideModal() { $('#modal').hidden = true; if (S) S.paused = false; }
+  function hideModal() { $('#modal').hidden = true; if (S) S.paused = false; if (screen === 'hub') setTimeout(maybeAutoCheckin, 500); }
 
   let toastTimer = 0;
   function toast(msg, ms) {
@@ -2039,16 +3153,43 @@
     if (S && S.dry) return;
     Sound.sfx(type);
   }
-  Sound.setSfx(save.sound); Sound.setMusic(save.music);
+  Loja.init({ save: () => save, persist, refresh: refreshHud, toast, showModal, hideModal, sfx, ad, sparks, floatPlus,
+    livesFull: () => { tickLives(); return save.lives >= MAX_LIVES; }, fillLives: () => { save.lives = MAX_LIVES; save.livesAt = 0; },
+    giveCoins: (n, el, done) => giveReward({ coins: n }, el, done), shown: () => save.coins - coinHold,
+    svg: boosterSvg, names: BOOSTER_NAMES, now: colNow, today: ckToday, online: () => ckOnline, needOnline: ckNeedOnline, sync: () => {}, 
+    note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
+  // nada aberto por cima da tela inicial
+  const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
+  Social.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, showModal, hideModal, free: hubFree, maxLives: MAX_LIVES,
+    lives: () => { tickLives(); return save.lives; }, addLives: n => { save.lives = Math.min(MAX_LIVES, save.lives + n); if (save.lives >= MAX_LIVES) save.livesAt = 0; persist(); },
+    inGame: () => screen === 'game', hubNow: showHubNow, askName, sync: syncNow, soon: syncSoon, renderProf, clock: fmtClock, challenge: startChallenge, shown: () => save.coins - coinHold,
+    copy: t => navigator.clipboard.writeText(t) });
+  Eventos.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, showModal, hideModal, free: hubFree, ad, playDay,
+    play: () => playLevel(save.level), hubNow: showHubNow, sync: syncNow, soon: syncSoon, clock: fmtClock, copy: t => navigator.clipboard.writeText(t) });
+  Hoje.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, sync: syncSoon,
+    play: () => playLevel(save.level), checkin: () => openCheckin(false), note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
+  X1.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, needOnline: ckNeedOnline, sfx, toast, showModal, hideModal, free: hubFree, ad, clock: fmtClock, fade, confetti: confettiBurst, svg: boosterSvg,
+    sync: syncNow, soon: syncSoon, shown: () => save.coins - coinHold, copy: t => navigator.clipboard.writeText(t), play: () => playLevel(save.level), state: () => S, shuffle: () => doShuffle(true),
+    startX1(m) { hideModal(); curCh = curDay = null; curX1 = m; screen = 'game'; setGameUi2(); startLevel(m.l); S.paused = true; }, restartX1: m => { curX1 = m; startLevel(m.l); },
+    hubX1: fn => fade(() => { showHubNow(); fn(); }) });
+  $('#btnHoje').addEventListener('click', () => Hoje.start());
+  $('#hubMel').addEventListener('click', () => { sfx('tap'); setTab('shop'); Loja.show('shop', 'm'); });
+  $('#btnEventos').addEventListener('click', () => Eventos.start('evts'));
+  $('#btnPasse').addEventListener('click', () => Loja.show('passe'));
+  $('#btnBaus').addEventListener('click', () => Loja.show('baus'));
+  if (save.sfxVol == null) save.sfxVol = save.sound ? 100 : 0;
+  if (save.musicVol == null) save.musicVol = save.music ? 100 : 0;
+  applyVolume();
   ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, unlockAudio, { passive: true }));
   document.addEventListener('click', e => { if (e.target.closest('#hub button, #tabbar button, #modal button')) sfx('tap'); });
 
   // ================= START =================
   let lastT = performance.now();
   function frame(now) {
-    const dt = Math.min(0.05, (now - lastT) / 1000);
+    const real = Math.max(0, Math.min(1, (now - lastT) / 1000)), dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
     if (screen === 'game') update(dt);
+    if (!document.hidden) playSec += real;
     updateConfetti(dt);
     hub.t += dt;
     draw();
@@ -2056,7 +3197,15 @@
   }
   layout();
   tickLives();
+  // fechou o app no meio de uma fase já começada: conta como desistência
+  const quitMid = !!save.midLevel;
+  if (quitMid) loseLife();
   showHubNow();
+  if (quitMid) toast('Você saiu no meio da fase: ' + (Loja.infLives() ? '' : '−1 ❤️ e ') + 'a sequência zerou', 3200);
+  bootOnline();
+  readChallengeLink();
+  Social.boot(); Eventos.boot(); X1.boot();
+  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
   requestAnimationFrame(frame);
 
   // para testes no console
@@ -2065,9 +3214,29 @@
     buildLevelData(n) {
       const keep = typeof PRE_LEVELS !== 'undefined' ? PRE_LEVELS[n] : undefined;
       if (keep) delete PRE_LEVELS[n];
-      startLevel(n);
+      noQueen = true; startLevel(n); noQueen = false;
       if (keep) PRE_LEVELS[n] = keep;
       return encodeLevel(S.cfg.rows, S.cfg.slots || BASE_SLOTS, S.columns, S.slots.length);
     },
-    get S() { return S; }, L, startLevel, queueRect, slotRect, continueAfterLose, update, draw, save: () => save };
+    // confere se o robô vence a fase (pronta ou gerada) com a geometria atual
+    checkLevel(n) { noQueen = true; startLevel(n); noQueen = false; return dryRunWins(S); },
+    // robô que joga parecido com gente (uma caixa a cada `think` segundos, sem esperar as formigas): mede quanto dura uma partida
+    human(n, think = 1.2) {
+      noQueen = true; startLevel(n); noQueen = false;
+      const keep = S; S.dry = true; S.intro = null; let t = 0, wait = think;
+      for (; t < 900 && S.state === 'play'; t += 0.1) {
+        update(0.1); if (S.state !== 'play') break;
+        if ((wait -= 0.1) > 0) continue;
+        const free = S.slots.filter(x => !x).length, vis = new Map();
+        for (const i of visibleList(S.grid, S.W, S.H)) vis.set(S.grid[i], (vis.get(S.grid[i]) || 0) + 1);
+        for (const x of S.slots) if (x) vis.set(x.box.color, (vis.get(x.box.color) || 0) - x.home);
+        let best = -1, bv = 0;
+        S.columns.forEach((c, i) => { if (!c.length || !groupReady(S.columns, c[0])) return; const g = groupInQueue(c[0]); if (g.length > free) return; const v = Math.min(...g.map(b => vis.get(b.color) || 0)); if (v > bv) { bv = v; best = i; } });
+        const parado = !S.ants.length && !S.slots.some((x, i) => x && x.home > 0 && findTarget(x.box.color, i));
+        if (best < 0 && parado) best = S.columns.findIndex(c => c.length && groupReady(S.columns, c[0]) && groupInQueue(c[0]).length <= free);
+        if (best >= 0 && (free > 1 || parado || bv > 5)) { placeBox(best, 0); wait = think; }
+      }
+      return { ok: keep.state === 'won', t: Math.round(t), cubos: keep.total, vagas: keep.slots.length, falta: keep.remaining };
+    },
+    get S() { return S; }, L, startLevel, queueRect, slotRect, continueAfterLose, lose, update, draw, save: () => save };
 })();

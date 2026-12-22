@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Painel do Formigueiro</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font-family:Nunito,"Segoe UI",system-ui,sans-serif;background:#f4f1ea;color:#33291d;padding:20px 16px 40px}main{max-width:620px;margin:auto}
+h1{font-size:23px}h2{font-size:16px;margin:24px 0 10px}p,small{color:#7d705d}.ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin-top:14px}
+.ks div{background:#fff;border-radius:14px;padding:12px;font-size:12.5px;color:#7d705d;font-weight:600}.ks b{display:block;font-size:24px;color:#33291d}
+.l{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin:9px 0 3px}.b{height:13px;background:#e6dfd2;border-radius:5px}.b i{display:block;height:100%;border-radius:5px;background:#3e8ef7}.bad{color:#c0292f}.bad+.b i{background:#e5484d}
+.d{display:flex;align-items:flex-end;gap:5px;height:110px}.d div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:#7d705d}.d i{width:100%;background:#46a758;border-radius:5px 5px 0 0;min-height:2px}
+button{border:0;border-radius:13px;padding:13px 20px;font:inherit;font-weight:800;background:#3e8ef7;color:#fff;margin-top:14px;cursor:pointer}
+</style></head><body><main><h1>Painel do Formigueiro</h1><p id="st">Carregando…</p><button id="in" hidden>Entrar com Google</button><div id="out"></div></main>
+<script src="online.js?v=112"></script><script>
+const $=i=>document.getElementById(i),pc=(a,b)=>b?Math.round(a/b*100)+'%':'—',num=x=>x==null?'—':String(x).replace('.',',');
+function show(p){
+  const f=p.fases||[],base=f.length?f[0].n:0,v=p.volta,m=p.media,mx=Math.max(1,...p.dias.map(d=>d.n));
+  $('st').textContent='Atualizado agora. Só quem jogou com internet entra na conta.';
+  let h='<div class="ks">'+[[p.hoje,'jogaram hoje'],[p.total,'jogadores no total'],[pc(v.d1,v.n),'voltaram no dia seguinte'],[pc(v.d7,v.n7),'voltaram depois de 7 dias'],[num(m.min),'minutos por dia'],[num(m.vid),'vídeos por pessoa, por dia'],[num(m.vit),'vitórias por dia'],[num(m.der),'derrotas por dia']].map(x=>'<div><b>'+x[0]+'</b>'+x[1]+'</div>').join('')+'</div>';
+  h+='<h2>Jogadores por dia</h2><div class="d">'+p.dias.map(d=>'<div>'+d.n+'<i style="height:'+d.n/mx*75+'%"></i>'+d.d.slice(8)+'</div>').join('')+'</div><h2>Quantos chegam em cada fase</h2>';
+  f.filter(x=>x.n||x.f<=20).forEach((x,i,a)=>{const drop=i&&a[i-1].n>=20&&x.n<a[i-1].n*.7;h+='<div class="l '+(drop?'bad':'')+'"><span>Fase '+x.f+(drop?' · muitos param antes daqui':'')+'</span><span>'+x.n+' · '+pc(x.n,base)+'</span></div><div class="b"><i style="width:'+(base?x.n/base*100:0)+'%"></i></div>'});
+  h+='<h2>Onde mais desistem</h2><p>Pessoas que não jogam há 3 dias, pela fase em que pararam.</p>'+(p.param.length?p.param.map(x=>'<div class="l"><span>Fase '+x.f+'</span><span>'+x.n+(x.n>1?' pessoas':' pessoa')+'</span></div>').join(''):'<p>Ninguém ainda.</p>');
+  $('out').innerHTML=h}
+$('in').onclick=()=>Online.signIn();
+(async()=>{
+  if(!Online.on){$('st').textContent='O servidor ainda não foi ligado.';return}
+  Online.takeReturn();
+  if(!Online.logged){$('st').textContent='Entre com a sua conta de dono.';$('in').hidden=false;return}
+  try{show(await Online.call('admin_panel',{}))}catch(e){$('st').textContent=/sem acesso/.test(e.message)?'Esta conta não tem acesso ao painel.':'Não deu para carregar: '+e.message;$('in').hidden=false}
+})();
+</script></body></html>
