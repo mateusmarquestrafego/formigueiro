@@ -198,6 +198,55 @@ function levelCollection(L) {
   return NAME_TO_COLLECTION[a.name] || THEME_TO_COLLECTION[a.theme] || 'objetos';
 }
 
+// ================= CORES BEM DIFERENTES =================
+// A luz e a sombra automáticas criam tons muito parecidos (verde e verde-musgo, branco e
+// branco-claro), e cada tom é uma cor do jogo, com caixas próprias. Aqui, em cada fase,
+// as cores parecidas demais são empurradas para longe uma da outra (no espaço Lab, que
+// mede a diferença como o olho vê), preferindo mudar o claro/escuro. As cores que já são
+// diferentes não mudam. Só muda o tom: o desenho, as caixas e a dificuldade são iguais.
+const COLOR_MIN_DIST = 38;
+function _hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function _toLab(h) {
+  const lin = v => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; };
+  const [r, g, b] = _hexRgb(h).map(lin);
+  const x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, y = r * 0.2126 + g * 0.7152 + b * 0.0722, z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+  const f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+function _labHex([L, a, b]) {
+  const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+  const fi = t => (t ** 3 > 0.008856 ? t ** 3 : (t - 16 / 116) / 7.787);
+  const x = fi(fx) * 0.95047, y = fi(fy), z = fi(fz) * 1.08883;
+  const un = v => { v = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055; return Math.round(Math.max(0, Math.min(1, v)) * 255); };
+  return '#' + [x * 3.2406 - y * 1.5372 - z * 0.4986, -x * 0.9689 + y * 1.8758 + z * 0.0415, x * 0.0557 - y * 0.2040 + z * 1.0570].map(un).map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function distinctPalette(hexes, T = COLOR_MIN_DIST) {
+  let P = hexes.map(_toLab);
+  for (let it = 0; it < 80; it++) {
+    let moved = false;
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+      const p = P[i], q = P[j];
+      let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], n = Math.hypot(d[0], d[1], d[2]);
+      if (n >= T) continue;
+      moved = true;
+      if (n < 0.5) { d = [p[0] > 50 ? -1 : 1, 0, 0]; n = 1; }
+      const k = ((T - n) / 2) * 0.5 / n, w = [1.6, 1, 1];
+      for (let c = 0; c < 3; c++) { p[c] += d[c] * k * w[c]; q[c] -= d[c] * k * w[c]; }
+    }
+    P = P.map(p => { p[0] = Math.max(8, Math.min(96, p[0])); return _toLab(_labHex(p)); });
+    if (!moved) break;
+  }
+  return P.map(_labHex);
+}
+// paleta da fase: letra -> cor (já separada)
+function levelPalette(rows) {
+  const keys = [...new Set(rows.join('').replace(/\./g, ''))];
+  const out = distinctPalette(keys.map(k => COLORS[k]));
+  const pal = {};
+  keys.forEach((k, i) => { pal[k] = out[i]; });
+  return pal;
+}
+
 function levelConfig(L) {
   if (typeof ART_COLORS !== 'undefined') Object.assign(COLORS, ART_COLORS);
   const rng = mulberry32(L * 7919 + 13);
@@ -258,7 +307,7 @@ function levelConfig(L) {
   // caixas grandes ficam mais tempo na vaga -> mais fácil travar
   const avg = Math.max(4, cubes / (colorsUsed * (2.3 + D * 1.5)));
   return {
-    L, rows, rng, D, name, theme,
+    L, rows, rng, D, name, theme, pal: levelPalette(rows),
     columns: D < 0.12 ? 2 : D < 0.3 ? 3 : D < 0.75 ? 4 : 5,
     // vagas vazias: 3 a 5 por fase (menos vagas = mais apertado). Fase que não dá para
     // vencer assim ganha vaga extra na hora de gerar (ver startLevel em game.js).

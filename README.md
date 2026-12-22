@@ -130,3 +130,6 @@ Por enquanto os anúncios são **falsos** (provedor `mock`). Os provedores `admo
 
 ## Caixa indo para a vaga
 - Ao tocar, a caixa voa da fila até a vaga (`slot.fly`, `FLY_T`): sobe num arco, cresce e gira de leve, com sombra; ao chegar amassa e volta (`LAND_T`) soltando poeirinha. As caixas de baixo da coluna sobem deslizando (`col.shiftY`). As formigas só saem depois que a caixa pousa.
+
+## Cores bem diferentes
+- `distinctPalette` / `levelPalette` em levels.js: em cada fase, cores parecidas demais (a luz e a sombra automáticas criam tons vizinhos) são afastadas no espaço Lab até uma diferença mínima de `COLOR_MIN_DIST` = 38. Só muda o tom (`cfg.pal`); desenho, caixas e dificuldade continuam iguais. Usado na fase (`S.colors`), no hub e nas miniaturas da Coleção.

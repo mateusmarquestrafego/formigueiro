@@ -118,7 +118,7 @@
 
     const mk = (columns, g, ns) => ({
       n, cfg, W, H, GW, GH, grid: g,
-      colors: keys.map(k => COLORS[k]),
+      colors: keys.map(k => cfg.pal[k] || COLORS[k]),
       columns, slots: new Array(ns).fill(null),
       maxSlots: Math.min(MAX_SLOTS, ns + 2),
       ring: ringCells, holeIdx, entryIdx,
@@ -1745,8 +1745,8 @@
     // A plaquinha é desenhada direto na tela a cada quadro (como as formigas), sem imagem
     // pronta no meio: no iPhone a cópia da imagem pronta saía borrada.
     const cols = new Set();
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rows[y][x] !== '.') cols.add(COLORS[rows[y][x]]);
-    hub.cv = true; hub.rows = rows; hub.W = W; hub.H = H; hub.cs = cs; hub.pad = pad;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rows[y][x] !== '.') cols.add(cfg.pal[rows[y][x]]);
+    hub.pal = cfg.pal; hub.cv = true; hub.rows = rows; hub.W = W; hub.H = H; hub.cs = cs; hub.pad = pad;
     hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level; hub.dpr = DPR;
     hub.rect = { x: Math.round((CW - w) / 2), y: Math.round(top + (ph - h) / 2), w, h };
     const pal = [...cols];
@@ -1775,7 +1775,7 @@
         let a = byCol.get(ch); if (!a) byCol.set(ch, a = []);
         a.push(X + pad + x * cs, Y + pad + y * cs);
       }
-      hub.paths = { key, list: [...byCol].map(([ch, xy]) => cubePaths(xy, cs, COLORS[ch])) };
+      hub.paths = { key, list: [...byCol].map(([ch, xy]) => cubePaths(xy, cs, hub.pal[ch] || COLORS[ch])) };
     }
     for (const p of hub.paths.list) fillCubePaths(p);
     ctxRef = keep;
@@ -1905,7 +1905,7 @@
         const px = 3, cv = document.createElement('canvas');
         cv.width = rows[0].length * px; cv.height = rows.length * px;
         const c = cv.getContext('2d');
-        rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = COLORS[r[x]]; c.fillRect(x * px, y * px, px - 0.5, px - 0.5); } });
+        rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { c.fillStyle = cfg.pal[r[x]] || COLORS[r[x]]; c.fillRect(x * px, y * px, px - 0.5, px - 0.5); } });
         card.textContent = cfg.name || 'Fase ' + L;
         card.title = 'Fase ' + L;
         card.prepend(cv);
