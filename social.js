@@ -123,7 +123,7 @@ const Social = (() => {
         else if (!d.me && kind === 'g') foot = '<div class="pe obs">Vença uma fase para entrar no ranking deste mês.</div>';
       }
       const nome = !off() && !s.name ? '<button class="bt y nm2" data-a="nome">Escolha seu nome para aparecer no ranking</button>' : '';
-      return `<div class="in fixo"><div class="bar"><b>Ranking</b><button class="wal" data-a="pontos">Pontos ?</button><span class="wal">${dias()}</span></div>${tabs}${nome}<div class="lista">${body}</div>${foot}</div>`;
+      return `<div class="in fixo"><div class="bar"><b>Ranking</b><button class="wal" data-a="pontos">Pontos ?</button><span class="wal">${dias()}</span></div><button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>${tabs}${nome}<div class="lista">${body}</div>${foot}</div>`;
     },
     pontos() {
       const N = [['e', 'Fácil'], ['n', 'Normal'], ['h', 'Difícil'], ['v', 'Muito difícil']];
@@ -162,7 +162,8 @@ const Social = (() => {
       const rd = me ? ready() : 0;
       return `<div class="in"><div class="bar">${back}<b>${me ? 'Meu perfil' : 'Perfil'}</b>${me ? '<button class="wal" data-a="editar">Editar</button>' : ''}</div>
       <div class="tp"><div class="fa gr${p.queen ? ' qq' : ''}">${p.queen ? im('coroa', 'kq') : ''}${face(me ? s.color || 0 : p.c)}</div><div class="nmm">${esc(n)}</div><small>Fase ${me ? s.level : p.l}${p.since ? ' · joga desde ' + mes(p.since) : ''}</small></div>
-      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}${nums(l)}
+      ${me && !Online.logged ? '<button class="cd amb cta" data-a="conta">🔒<b>Guarde seu progresso<small>Crie sua conta ou entre</small></b><span>›</span></button>' : ''}${me ? '<button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>' : ''}
+      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}
       <div class="cd cq"><div class="cqt"><b>Conquistas</b><span>${tot} de ${ALL.length}</span></div>${med.length ? `<div class="mds">${med.map(medal).join('')}</div>` : `<small>${me ? 'Vença fases para ganhar suas medalhas.' : 'Nenhuma medalha ainda.'}</small>`}${me ? `<button class="bt ${rd ? 'g' : 'y'} s" data-a="conq">${rd ? `Pegar prêmios (${rd})` : 'Ver todas'}</button>` : ''}</div>
       ${me ? '' : `<div class="two"><button class="bt g fx st" data-a="adicionar"${p.friend || p.asked ? ' disabled' : ''}>${p.friend ? 'Amigos ✓' : p.asked ? 'Pedido enviado' : 'Adicionar'}</button><button class="bt p fx st" data-a="desafiar">Desafiar</button></div>${p.friend ? '<button class="no" data-a="remover">Remover dos amigos</button>' : ''}`}</div>`;
     },
@@ -177,7 +178,7 @@ const Social = (() => {
     },
   };
   const OV = ['premio', 'conq', 'convite', 'pontos', 'perfil', 'amigos', 'rank'];
-  function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; if (id === 'rank') el.classList.toggle('li', kind === 'q'); if (id === 'perfil') el.classList.toggle('li', !!(prof && prof.queen)); }
+  function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; if (id === 'rank') el.classList.toggle('li', kind === 'q'); if (id === 'rank' || id === 'perfil') { const v = Social.dots().amigos; el.querySelectorAll('.amdot').forEach(d => { d.hidden = !v; }); } if (id === 'perfil') el.classList.toggle('li', !!(prof && prof.queen)); }
   function show(id) { const el = $('#' + id); el.hidden = false; paint(id); el.scrollTop = 0; if (id === 'rank') loadBoard(); if (id === 'amigos' || id === 'convite') loadSoc(); }
   async function loadBoard(force) {
     const k = kind; if (off() || !Online.on) return;
@@ -192,7 +193,7 @@ const Social = (() => {
   async function openProf(t) {
     prof = null; show('perfil');
     if (!t && off()) { prof = localMe(); paint('perfil'); return; }
-    try { if (!t) await G.sync(); prof = await rpc('profile', { p_tag: t || null }) || 'erro'; } catch (e) { prof = t ? 'erro' : localMe(); }
+    try { if (!t) await G.sync(); const [p, tp] = await Promise.all([rpc('profile', { p_tag: t || null }), rpc('level_tops', { p_tag: t || null }).catch(() => null)]); prof = p ? { ...p, ...tp } : 'erro'; } catch (e) { prof = t ? 'erro' : localMe(); }
     paint('perfil');
   }
   const localMe = () => ({ me: true, g: 0, s: 0, b: 0, best: null, queen: Loja.isQueen() });      // sem internet o próprio perfil ainda abre
@@ -255,7 +256,7 @@ const Social = (() => {
     tab(k) { kind = k; paint('rank'); $('#rank .lista').scrollTop = 0; loadBoard(); },
     again() { data = {}; if (!$('#perfil').hidden) { $('#perfil').hidden = true; } if (!$('#rank').hidden) { paint('rank'); loadBoard(); } if (!$('#amigos').hidden) { paint('amigos'); loadSoc(); } },
     reon() { delete G.save().noSync; G.persist(); data = {}; soc = null; if (!$('#rank').hidden) show('rank'); if (!$('#amigos').hidden) show('amigos'); },
-    pontos: () => show('pontos'), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), perfil: t => openProf(t),
+    pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), perfil: t => openProf(t),
     nome: () => G.askName(() => { G.sync().then(() => { data = {}; loadBoard(true); }); paint('rank'); }),
     editar() { $('#prof').hidden = false; G.renderProf(); },
     pegar: () => act(pegar), pedir: () => act(pedir),
@@ -322,6 +323,7 @@ const Social = (() => {
     queen: () => rpc('test_queen').then(ok => { if (ok) { data = {}; return news(); } }).catch(() => {}),
     isOpen: () => OV.some(id => !$('#' + id).hidden),
     wallet: () => { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },
+    repaint() { paint('perfil'); },
     dots: () => ({ rank: false, perfil: ready() > 0, amigos: !!(soc && soc.friends && ((soc.gifts.length && G.lives() < G.maxLives) || soc.reqs.length || soc.inv > soc.paid || soc.mine)) }),
   };
 })();

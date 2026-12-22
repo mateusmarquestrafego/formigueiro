@@ -1535,7 +1535,7 @@
         const yy = y + 6 + Math.random() * (plank - 10);
         w.strokeStyle = `rgba(110,60,25,${0.05 + Math.random() * 0.07})`; w.lineWidth = 1 + Math.random() * 1.5;
         w.beginPath(); w.moveTo(0, yy);
-        for (let x = 0; x <= CW; x += 40) w.lineTo(x, yy + Math.sin(x * 0.02 + k) * 2);
+        for (let x = 0; x < CW + 40; x += 40) w.lineTo(x, yy + Math.sin(x * 0.02 + k) * 2);
         w.stroke();
       }
     }
@@ -1966,6 +1966,7 @@
     showModal({
       title: 'Ajustes', text: '', extra: volumePanel(),
       buttons: [
+        ...(Online.on ? [{ label: Online.logged ? 'Minha conta' : 'Criar conta ou entrar', cls: 'conta', onClick: () => { hideModal(); if (Online.logged) { renderProf(); $('#prof').hidden = false; } else Conta.open(); } }] : []),
         { label: 'Fechar', onClick: hideModal },
       ],
     });
@@ -2002,7 +2003,7 @@
     const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const W = rows[0].length, H = rows.length;
     // com a barra da sequência acima do botão, a plaquinha sobe para não ficar por baixo dela
-    const top = 150, bottom = CH - ((save.streak || 0) >= 1 ? 292 : 240), side = CW < 560 ? 76 : (CW - 400) / 2;
+    const top = 132, bottom = CH - ((save.streak || 0) >= 1 ? 272 : 216), side = CW < 560 ? 88 : (CW - 400) / 2;
     const pw = Math.max(120, CW - side * 2), ph = Math.max(120, bottom - top);
     const cs = Math.max(3, Math.min(12, Math.floor(Math.min((pw - 24) / W, (ph - 24) / H))));
     const pad = Math.round(Math.max(8, cs * 1.4)), w = W * cs + pad * 2, h = H * cs + pad * 2;
@@ -2320,7 +2321,7 @@
   // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
   function maybeAutoCheckin() {
     if (screen !== 'hub' || !ckCanClaim() || !save.tutorialDone) return;
-    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) return;
+    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) return;
     openCheckin(true);
   }
   $('#btnCheckin').addEventListener('click', () => openCheckin(false));
@@ -2668,19 +2669,24 @@
   async function googleIn() {
     if (navigator.onLine === false) { toast('Conecte-se à internet para isso', 1600); return; }
     toast('Abrindo o Google…', 2500);
-    try { if (Online.has) { await syncNow(); const c = await Online.call('make_claim', {}); if (c) sessionStorage.setItem('fmg_claim', c); } } catch (e) {}
+    const c = await claimCode(); if (c) sessionStorage.setItem('fmg_claim', c);
     persist(); Online.signIn();
   }
+  // código que leva os recordes deste visitante para a conta em que a pessoa vai entrar
+  async function claimCode() { try { if (Online.has && !Online.logged) { await syncNow(); return await Online.call('make_claim', {}); } } catch (e) {} return null; }
   async function bootOnline() {
-    $('#btnPerfil').hidden = $('#btnAmigos').hidden = $('[data-tab="rank"]').hidden = !Online.on;
+    $('#btnPerfil').hidden = $('[data-tab="rank"]').hidden = !Online.on;
     if (!Online.on) return;
     const first = setInterval(() => { if (Online.has) clearInterval(first); else syncNow(); }, 8000);   // conta também quem para já na fase 1
     const back = Online.takeReturn();
     if (back === 'erro') toast('Não deu para entrar com o Google. Tente de novo.', 2600);
     if (back !== 'ok') { syncSoon(3500); setTimeout(maybeAskGoogle, 1600); return; }
+    const c = sessionStorage.getItem('fmg_claim'); sessionStorage.removeItem('fmg_claim');
+    afterLogin(c);
+  }
+  async function afterLogin(c) {
     toast('Entrando…', 2500);
     try {
-      const c = sessionStorage.getItem('fmg_claim'); sessionStorage.removeItem('fmg_claim');
       if (c) await Online.call('claim_guest', { p_code: c });
       const r = await Online.call('my_save', {});
       save.rev = 0; save.recSent = {}; persist();
@@ -2692,14 +2698,8 @@
   // convite: na fase 11 e depois a cada 15 fases; nunca por cima de outra janela
   function maybeAskGoogle() {
     if (!Online.on || Online.logged || save.level < 11 || save.level < (save.noGoogle || 0)) return;
-    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
-    save.noGoogle = save.level + 15; persist(); askGoogle();
-  }
-  function askGoogle() {
-    const ex = document.createElement('div'); ex.className = 'pf-av big'; ex.innerHTML = Colony.face(save.color || 0);
-    showModal({ title: 'Não perca seu formigueiro!', extra: ex, text: 'Se trocar de celular, tudo volta: fases, moedas, poderes e formigas.', buttons: [
-      { label: 'Entrar com Google', cls: 'goog', onClick: () => { hideModal(); googleIn(); } },
-      { label: 'Agora não', cls: 'ghost', onClick: hideModal } ] });
+    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || Social.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
+    save.noGoogle = save.level + 15; persist(); Conta.open();
   }
   // ---- perfil ----
   function renderProf() {
@@ -2708,15 +2708,14 @@
     $('#pfName').textContent = save.name || 'Escolha seu nome';
     $('#pfCols').innerHTML = Colony.colors.map((x, i) => `<button class="${i === c ? 'on' : ''}" data-c="${i}" aria-label="Cor ${i + 1}">${Colony.face(i)}</button>`).join('');
     const on = Online.logged;
-    $('#pfSt').textContent = on ? '✓ Progresso guardado na sua conta Google' : 'Progresso só neste celular'; $('#pfSt').className = on ? 'ok' : '';
+    $('#pfSt').textContent = on ? '✓ Progresso guardado' + (Online.who.google ? ' na sua conta Google' : ' em ' + Online.who.email) : 'Progresso só neste celular'; $('#pfSt').className = on ? 'ok' : '';
     $('#pfIn').hidden = on; $('#pfOut').hidden = !on; $('#pfDel').hidden = !Online.has;
   }
   $('#btnPerfil').addEventListener('click', () => { sfx('tap'); Social.mine(); });
-  $('#btnAmigos').addEventListener('click', () => { sfx('tap'); Social.show('amigos'); });
   $('#pfClose').addEventListener('click', () => { sfx('tap'); $('#prof').hidden = true; Social.edited(); });
   $('#pfCols').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx('tap'); save.color = +b.dataset.c; persist(); renderProf(); syncSoon(); });
   $('#pfEdit').addEventListener('click', () => { sfx('tap'); askName(() => { renderProf(); syncSoon(); }); });
-  $('#pfIn').addEventListener('click', () => { sfx('tap'); googleIn(); });
+  $('#pfIn').addEventListener('click', () => { sfx('tap'); Conta.open(); });
   $('#pfOut').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Sair da conta?', text: 'O progresso continua neste celular e guardado na conta.', buttons: [
     { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
@@ -3102,7 +3101,8 @@
     $('#btnFormigueiro .dot').hidden = !colFull();
     $('#btnEventos .dot').hidden = !Eventos.dot();
     const ld = Loja.dots(), sd = Social.dots();
-    $('#btnAmigos .dot').hidden = !sd.amigos; $('#btnPerfil .dot').hidden = !sd.perfil;
+    $('[data-tab="rank"] .dot').hidden = !sd.amigos; document.querySelectorAll('.amdot').forEach(d => { d.hidden = !sd.amigos; });
+    $('#btnPerfil .dot').hidden = !sd.perfil; const cor = String(save.color || 0), pav = $('#btnPerfil .av'); if (pav.dataset.c !== cor) { pav.dataset.c = cor; pav.innerHTML = Colony.face(+cor); }
     const pd = Loja.passeDias(), pf = $('#btnPasse .falta'); pf.textContent = pd === 1 ? '1 dia' : pd + ' dias'; pf.classList.toggle('ja', pd <= 3);
     $('#btnPasse .dot').hidden = !ld.passe; $('#btnBaus .dot').hidden = !ld.baus; $('#tabbar [data-tab="shop"] .dot').hidden = !ld.shop;
     document.querySelectorAll('.lj [data-c] b').forEach(b => { b.textContent = (save.coins - coinHold).toLocaleString('pt-BR'); });
@@ -3175,6 +3175,7 @@
     play: () => playLevel(save.level), hubNow: showHubNow, sync: syncNow, soon: syncSoon, clock: fmtClock, copy: t => navigator.clipboard.writeText(t) });
   Hoje.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, sync: syncSoon,
     play: () => playLevel(save.level), checkin: () => openCheckin(false), note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
+  Conta.init({ save: () => save, sfx, toast, google: googleIn, claim: claimCode, entered: afterLogin, sync: syncNow, changed: () => { if (!$('#prof').hidden) renderProf(); if (!$('#perfil').hidden) Social.repaint(); } });
   X1.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, needOnline: ckNeedOnline, sfx, toast, showModal, hideModal, free: hubFree, ad, clock: fmtClock, fade, confetti: confettiBurst, svg: boosterSvg,
     sync: syncNow, soon: syncSoon, shown: () => save.coins - coinHold, copy: t => navigator.clipboard.writeText(t), play: () => playLevel(save.level), state: () => S, shuffle: () => doShuffle(true),
     startX1(m) { hideModal(); curCh = curDay = null; curX1 = m; screen = 'game'; setGameUi2(); startLevel(m.l); S.paused = true; }, restartX1: m => { curX1 = m; startLevel(m.l); },
