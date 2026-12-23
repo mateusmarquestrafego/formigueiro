@@ -722,6 +722,7 @@
     statAdd('w'); syncSoon();
     S.mig = Eventos.win(S.cfg.D);
     S.leaves = isBoss(S.n) ? LOJA.folhas.muitoDificil : LOJA.folhas.vitoria; Loja.leaves(S.leaves);
+    S.pote = Loja.guarda();
     Hoje.add('w');
     msEvent('win', { hard: S.cfg.D >= 0.6, power: !!S.power });
     save.level = S.n + 1; save.coins += S.winCoins; coinHold = S.winCoins; persist();
@@ -733,6 +734,7 @@
     if (screen !== 'game') return;
     $('#winName').textContent = S.cfg.name || 'Fase ' + S.n;
     $('#winLeaf').innerHTML = Loja.leaf + '+' + (S.leaves || 0);
+    $('#winPote').hidden = !S.pote; $('#winPote').innerHTML = Loja.img(Loja.cofre().img) + '+' + S.pote;
     $('#winMig').hidden = !S.mig; $('#winMig').innerHTML = Eventos.MIG + '+' + S.mig;
     $('#winPts').hidden = !Online.on; $('#winPts').innerHTML = Loja.img('trofeu') + '+' + (S.pts || 0);
     paintTimes($('#winTime'), S); showTop(S.n, S.helped ? 0 : S.time);

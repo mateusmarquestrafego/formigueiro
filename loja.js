@@ -8,7 +8,7 @@
 // ============================================================
 const LOJA = {
   // preços em reais (só valem de verdade com o app na Play Store)
-  precos: { pacote: 4.90, noob: 9.90, pro: 24.90, lenda: 49.90, semads: 19.90, premium: 14.90, rainha: 39.90, subir: 25.00, p0: 4.90, p1: 9.90, p2: 24.90, p3: 49.90, p4: 99.90 },
+  precos: { pacote: 4.90, noob: 9.90, pro: 24.90, lenda: 49.90, semads: 19.90, premium: 14.90, rainha: 39.90, subir: 25.00, p0: 4.90, p1: 9.90, p2: 24.90, p3: 49.90, p4: 99.90, cofre: 9.90 },
   // packs: a pessoa sempre vê tudo o que vem dentro. O Starter (pacote) é 1 vez só
   packs: {
     pacote: { nome: 'Starter Pack', cor: 'c0', img: 'bau0a', selo: '1 vez só', tem: 'mel 100 + moedas 1000 + embaralhar 1 + vaga 1 + gancho 1 + ima 1' },
@@ -17,6 +17,7 @@ const LOJA = {
     lenda: { nome: 'Lenda Pack', cor: 'c3', img: 'bau3a', selo: 'Mais mel', tem: 'mel 900 + moedas 14000 + vaga 5 + gancho 5 + ima 5 + vidas 12' },
   },
   potes: { p0: 100, p1: 210, p2: 580, p3: 1250, p4: 2800 },
+  cofre: { cabe: 300, fase: 3, igual: 'p1' },               // Formiga-pote: quanto mel cabe, quanto guarda por fase vencida e com qual pote comparar (mesmo preço)
   selo: { p1: '+4%', p2: '+14%', p3: '+22%', p4: '+37%' },   // quanto vem a mais por real que no p0: confira a conta ao mudar preço ou quantidade
   poder: { shuffle: 200, slot: 500, grab: 800, vacuum: 1200 },   // preço dos poderes em ouro
   melOuro: 20,                                             // 1 mel = 20 de ouro (só nesta direção)
@@ -209,6 +210,11 @@ const Loja = (() => {
   };
   PROD.subir = { ...PROD.rainha };
   for (const k in LOJA.packs) PROD[k] = PROD[k] || { t: LOJA.packs[k].nome, rw: () => parse(LOJA.packs[k].tem), ok: () => true, go: () => {} };
+  // Formiga-pote: save.pc = { m: mel guardado, v: já avisou que encheu }
+  const pc = () => { const s = G.save(); return s.pc = s.pc || { m: 0, v: 0 }; };
+  const cheia = () => pc().m >= LOJA.cofre.cabe;
+  function guarda() { const p = pc(), a = p.m; p.m = Math.min(LOJA.cofre.cabe, a + LOJA.cofre.fase); return p.m - a; }      // chamado a cada fase vencida; quem grava é o jogo
+  PROD.cofre = { t: 'Formiga-pote', rw: () => parse('mel ' + LOJA.cofre.cabe), ok: cheia, go: () => { G.save().pc = { m: 0, v: 0 }; } };
   for (const k in LOJA.potes) PROD[k] = { t: mil(LOJA.potes[k]) + ' de mel', rw: () => parse('mel ' + LOJA.potes[k]), ok: () => true, go: () => {} };
   const queenId = () => pass().prem ? 'subir' : 'rainha';
   async function buy(id, el, back) {      // back: para onde voltar (a tela de derrota, por exemplo)
@@ -282,12 +288,23 @@ const Loja = (() => {
   const pack = k => { const p = LOJA.packs[k]; return `<div class="pk ${p.cor}">${p.selo ? `<u>${p.selo}</u>` : ''}<div class="pb">${im(p.img)}</div><div class="pi3"><h3>${p.nome}</h3><div class="its">${chips(real(parse(p.tem)))}</div><button class="bt g" data-a="buy:${k}"${PROD[k].ok() ? '' : ' disabled'}>${PROD[k].ok() ? reais(LOJA.precos[k]) : 'Comprado ✓'}</button></div></div>`; };
   const pote = (k, i) => `<button class="cd po2" data-a="buy:${k}">${LOJA.selo[k] ? `<u>${LOJA.selo[k]}</u>` : ''}${im(i, 'pt')}<b>${MEL}${mil(LOJA.potes[k])}</b><span class="bt g">${reais(LOJA.precos[k])}</span></button>`;
   const back = '<button class="bk" data-a="close" aria-label="Voltar">‹</button>';
+  const cofCard = () => `<button class="cd cfc" data-a="cofre">${im(cofImg())}<span class="fx"><b>Formiga-pote</b><small>${cheia() ? 'Ela encheu!' : 'Guarda mel quando você vence'}</small><span class="cfm"><i style="width:${Math.round(pc().m / LOJA.cofre.cabe * 100)}%"></i><q>${pc().m} / ${LOJA.cofre.cabe}</q></span></span></button>`;
+  const cofImg = () => 'cofrinho' + (cheia() ? 2 : pc().m >= LOJA.cofre.cabe / 3 ? 1 : 0);
   const R = {
+    cofre() {
+      const c = LOJA.cofre, m = pc().m, ch = cheia(), n = Math.ceil((c.cabe - m) / c.fase), loja = LOJA.potes[c.igual], mais = Math.round((c.cabe / loja - 1) * 100);
+      return `<i class="cfr"></i><div class="in"><div class="bar"><button class="bk" data-a="close" aria-label="Voltar">‹</button><strong></strong><span class="wal me" data-m>${MEL}<b>${mil(temMel())}</b></span></div>
+        <strong class="cft">Formiga-pote</strong><p class="cfs">Ela guarda mel a cada fase que você vence</p>${im(cofImg(), 'cfi' + (ch ? ' cheia' : ''))}
+        <div class="cfb">${im('mel')}<div><i style="width:${Math.round(m / c.cabe * 100)}%"></i><span>${mil(m)} / ${mil(c.cabe)}</span></div></div>
+        <p class="cfn">${ch ? 'Ela encheu! Já dá para abrir.' : n === 1 ? 'Falta só 1 fase para encher!' : `Faltam ${n} fases para encher!`}</p>
+        <div class="cfx"><div>${im('pote0')}<s>${mil(loja)}</s><small>na loja</small></div><i>›</i><div class="on">${im('mel3')}<em>${mil(c.cabe)}</em><small>na Formiga-pote</small></div><u>+${mais}%</u></div>
+        <button class="cfg${ch ? ' on' : ''}" data-a="cofrePega">Pegar tudo · ${reais(LOJA.precos.cofre)}</button><p class="cfo">${ch ? 'Depois ela recomeça a guardar do zero.' : 'O botão fica verde quando ela encher. O mel nunca some.'}</p></div>`;
+    },
     shop() {
       const s = G.save(), P = LOJA.precos, st = parse(LOJA.packs.pacote.tem), left = giftLeft();
       const top = `<div class="bar"><b>${{ d: 'Loja', p: 'Packs', m: 'Mel' }[aba]}</b>${wal2()}</div><div class="tabs">${[['d', 'Destaques'], ['p', 'Packs'], ['m', 'Mel']].map(([k, t]) => `<button class="${k === aba ? 'on' : ''}" data-a="aba:${k}">${t}</button>`).join('')}</div>`;
       if (aba === 'p') return `<div class="in">${top}<div class="pks">${Object.keys(LOJA.packs).map(pack).join('')}</div><div class="obs">O que aparece é exatamente o que vem dentro.</div></div>`;
-      if (aba === 'm') return `<div class="in">${top}<div class="gm">${pote('p0', 'mel3')}${pote('p1', 'pote0')}${pote('p2', 'pote1')}${pote('p3', 'pote2')}</div>
+      if (aba === 'm') return `<div class="in">${top}${cofCard()}<div class="gm">${pote('p0', 'mel3')}${pote('p1', 'pote0')}${pote('p2', 'pote1')}${pote('p3', 'pote2')}</div>
         <button class="cd big1" data-a="buy:p4"><u>${LOJA.selo.p4}</u><i class="ray r4"></i>${im('pote3')}<span class="fx"><b>${MEL}${mil(LOJA.potes.p4)}</b><small>O maior pote</small><span class="bt g">${reais(P.p4)}</span></span></button>
         <div class="tt">Usar o mel</div><div class="two"><button class="cd ro uv" data-a="vidas:0">${im('vida', 'vd2')}<span class="fx"><b>Encher vidas</b><span class="bt y s">${MEL}${LOJA.encherVidas}</span></span></button><button class="cd ro uv" data-a="vidas:1">${INF('vd3')}<span class="fx"><b>1 hora</b><span class="bt y s">${MEL}${LOJA.vidaHora}</span></span></button></div>
         <div class="tt">Trocar mel por ouro</div><div class="g3 tr2">${LOJA.trocas.map(n => `<button class="cd" data-a="trocar:${n}"><b>${MEL}${mil(n)}</b><i class="sd">▼</i><b>${coin}${mil(n * LOJA.melOuro)}</b></button>`).join('')}</div><div class="obs">O mel vira ouro, mas ouro não vira mel.</div></div>`;
@@ -350,7 +367,7 @@ const Loja = (() => {
         : `<div class="br"><i style="width:${S === 2 ? 100 : Math.max(0, 100 - miss / C * 100)}%"></i><span>${S === 2 ? 'Já aberto ✓' : miss === 1 ? 'falta 1 fase para abrir' : `faltam ${miss} fases para abrir`}</span></div>`}</div></div>`;
     },
   };
-  const OV = ['pacote', 'rainha', 'passe', 'baus', 'shop'];      // de cima para baixo
+  const OV = ['cofre', 'pacote', 'rainha', 'passe', 'baus', 'shop'];      // de cima para baixo
   function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); if (id === 'passe') { const m = doMes(pass()); el.classList.toggle('mes', !!m); el.style.background = m ? `radial-gradient(120% 60% at 50% 0, ${m.cor[0]}, ${m.cor[1]} 60%, ${m.cor[2]})` : ''; el.style.setProperty('--bd', m ? m.borda : ''); } const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; }
   function refresh() { OV.forEach(id => { if (!$('#' + id).hidden) paint(id); }); G.refresh(); }
   function show(id, tab) {
@@ -375,7 +392,7 @@ const Loja = (() => {
   }
   const ACT = {
     close(_, el) { el.closest('.lj').hidden = true; G.refresh(); },
-    buy: (id, el) => buy(id, el), pacote: () => show('pacote'), passe: () => show('passe'), rainha: () => show('rainha'),
+    buy: (id, el) => buy(id, el), cofre: () => show('cofre'), cofrePega: (_, el) => cheia() ? buy('cofre', el) : G.toast('Ela abre quando encher 🍯', 1600), pacote: () => show('pacote'), passe: () => show('passe'), rainha: () => show('rainha'),
     vidas: i => buyLives(+i), poder: (k, el) => comprarPoder(k, el), trocar: (n, el) => trocar(+n, el),
     aba(k) { if ($('#shop').hidden) return; aba = k; paint('shop'); $('#shop').scrollTop = 0; }, gift: (_, el) => giftVideo(el),
     cel(l, el, t) {
@@ -445,11 +462,12 @@ const Loja = (() => {
       G.showModal({ title: 'Passe novo!', extra: box, cls: 'top', text: 'O passe anterior acabou. Os prêmios que você não tinha pegado já entraram.', buttons: [{ label: 'Legal!', onClick: G.hideModal }] });
       return true;
     }
+    if (cheia() && !pc().v) { pc().v = 1; G.persist(); show('cofre'); return true; }      // avisa só 1 vez cada vez que enche
     if (afterWin && TESTE && !s.starter && !s.starterShown && s.level > LOJA.pacoteFase) { s.starterShown = true; G.persist(); show('pacote'); return true; }
     return false;
   }
   return {
-    init, show, hub, refresh, leaves, infLives, noAds, isQueen, isOpen, buyLives, pagar, confirma, temMel, put, giftVideo, giftRw, giftLeft, mel: MEL, coin, parse, chips, sum, give,
+    guarda, cofre: () => ({ m: pc().m, cheia: cheia(), img: cofImg() }), init, show, hub, refresh, leaves, infLives, noAds, isQueen, isOpen, buyLives, pagar, confirma, temMel, put, giftVideo, giftRw, giftLeft, mel: MEL, coin, parse, chips, sum, give,
     queenSlot: () => isQueen() && G.save().queenSlot !== false,
     infLeft: () => isQueen() ? Infinity : Math.max(0, (G.save().infUntil || 0) - G.now()),
     wallet() { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },
