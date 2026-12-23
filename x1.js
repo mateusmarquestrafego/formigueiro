@@ -175,8 +175,8 @@ const X1 = (() => {
     if (!Online.on || !aberto() || day().on || off()) return;
     if (!G.free()) { setTimeout(liberou, 1500); return; }
     day().on = true; G.persist(); G.sfx('win');
-    const el = document.createElement('div'); el.className = 'x1lock abre'; el.innerHTML = `<div class="em1">${emb(null, 120)}${LOCK}</div>`;
-    G.showModal({ title: 'x1 liberado!', extra: el, text: 'Jogue ao vivo contra alguém do seu nível. Quem limpar o pano primeiro vence.', buttons: [{ label: 'Ver o x1', onClick: () => { G.hideModal(); abrir(); } }, { label: 'Depois', cls: 'ghost', onClick: G.hideModal }] });
+    const el = document.createElement('img'); el.src = 'arte/escudo.webp'; el.className = 'big'; el.alt = '';
+    G.showModal({ title: 'x1 liberado!', cls: 'rx', extra: el, text: 'Jogue ao vivo contra alguém do seu nível. Quem limpar o pano primeiro vence.', buttons: [{ label: 'Ver o x1', onClick: () => { G.hideModal(); abrir(); } }, { label: 'Depois', cls: 'ghost', onClick: G.hideModal }] });
   }
 
   // ---------- busca ----------

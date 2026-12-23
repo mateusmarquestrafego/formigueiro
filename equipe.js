@@ -72,8 +72,8 @@ const Equipe = (() => {
     },
     recados() {
       const e = d.team, tx = m => m.k > 10 ? `A equipe abriu o ${m.k - 10}º baú!` : m.k === 5 ? 'Entrou na equipe' : m.k === 4 ? 'Preciso de uma vida' : EQUIPE.frases[m.k];
-      const g = Social.presentes();
-      return topo('Recados') + (g ? `<button class="eb g gr" data-a="pegavida">${im('vida')}Pegar ${g === 1 ? '1 vida' : g + ' vidas'}</button>` : '') + `<h4>Mandar um recado</h4><div class="fzs">${EQUIPE.frases.map((f, i) => `<button class="eb ${['g', 'am', 'az', 'rx'][i]}" data-a="diz:${i}">${f}</button>`).join('')}</div><button class="eb rs gr" data-a="vida">${im('vida')}Pedir vida</button><h4>Na equipe</h4>` +
+      const vd = Social.vidas(), g = vd.n;
+      return topo('Recados') + (g ? `<button class="eb ${vd.cheio ? 'cz' : 'g'} gr" data-a="pegavida"${vd.cheio ? ' disabled' : ''}>${im('vida')}${vd.cheio ? 'Vidas cheias' : `Pegar ${g === 1 ? '1 vida' : g + ' vidas'}`}</button><div class="eqm">${g === 1 ? 'Vida de amigo' : 'A primeira'} ${vd.some.toLowerCase()}</div>` : '') + `<h4>Mandar um recado</h4><div class="fzs">${EQUIPE.frases.map((f, i) => `<button class="eb ${['g', 'am', 'az', 'rx'][i]}" data-a="diz:${i}">${f}</button>`).join('')}</div><button class="eb rs gr" data-a="vida">${im('vida')}Pedir vida</button><h4>Na equipe</h4>` +
         e.msgs.map(m => m.k > 10 ? `<div class="rcb">${im('bau' + (m.k - 11) + 'a')}<b>${tx(m)}</b><small>${atras(m.s)}</small></div>` : `<div class="rcd${m.me ? ' eu' : ''}">${Visual.face(m.c, m.me ? 'me' : m.t)}<div><span><small>${esc(m.me ? 'Você' : m.n)} · ${atras(m.s)}</small>${tx(m)}</span>${m.give ? `<button class="eb g" data-a="da:${m.t}">${im('vida')}Dar</button>` : ''}</div></div>`).join('');
     },
     missoes: () => topo('Missões da semana') + '<div class="eqm">Uma por semana. A equipe toda soma junto!</div>' + EQUIPE.missoes.map((m, k) => `<div class="msc${d && d.kind === k ? ' on' : ''}" style="--a:${m.cor[0]};--b:${m.cor[1]};--k:${m.cor[2]}"><i class="eqr"></i><div class="ic">${m.img ? im(m.img) : `<div class="cx4">${cubos(k)}</div>`}</div><p><strong>${m.t}</strong>${m.d}<br><em>${d && d.kind === k && k === 4 ? mil(d.unit) : m.q} ${m.u}, a equipe toda</em></p>${d && d.kind === k ? '<u>Agora</u>' : ''}</div>`).join(''),
@@ -169,7 +169,7 @@ const Equipe = (() => {
       const m = d.team.msgs.find(x => x.t === t), r = await rpc('send_life', { p_tag: t }), n = m ? m.n : 'Seu colega'; if (r === 'ok') { Social.add('lv'); G.persist(); G.sfx('star'); }
       G.toast({ ok: `Vida enviada para ${n} ❤️`, ja: 'Você já mandou hoje', limite: `Você já mandou ${SOCIAL.vidasDia} vidas hoje`, cheio: n + ' já recebeu o máximo por hoje', nao: 'Essa pessoa saiu da equipe' }[r], 1900); await load(true);
     }),
-    pegavida: () => act(async () => { await Social.pegarVidas(); paint(); }),
+    pegavida: (_, el) => act(async () => { await Social.pegarVidas(el); paint(); }),
     sair() { G.showModal({ title: 'Sair da equipe?', text: 'Se entrar em outra, os baús de lá só valem na semana que vem.', buttons: [{ label: 'Sair', cls: 'danger', onClick: () => { G.hideModal(); act(async () => { await rpc('team_leave'); tela = 'time'; d = null; paint(true); await load(true); }); } }, { label: 'Ficar', cls: 'ghost', onClick: G.hideModal }] }); },
   };
   return {

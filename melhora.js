@@ -12,7 +12,7 @@ const MELHORA = {
     { k: 'mina', rec: 'ene', nome: 'Mina rica', d: 'Ouro com o jogo fechado', img: 'picareta', cor: ['#7cc9ff', '#2a6fdc', '#123c8a'], passo: 5 },       // %
     { k: 'dep', rec: 'ene', nome: 'Depósito grande', d: 'Trabalham mais tempo', img: 'bau0a', cor: ['#c99bff', '#7a35da', '#3f1287'], passo: 0.5, base: 3 },      // horas
     { k: 'faro', rec: 'cog', nome: 'Faro fino', d: 'Chance de achar poder', img: 'trevo', cor: ['#a6ec74', '#2f9a3c', '#125a20'], passo: 1, base: 3 },    // %
-    { k: 'vida', rec: 'cog', nome: 'Coração forte', d: 'Vida volta mais rápido', img: 'vida', cor: ['#ffa3c4', '#d63a7c', '#7d123f'], passo: -30, base: 1200, fase: 30 },      // segundos
+    { k: 'vida', rec: 'cog', nome: 'Coração forte', d: 'Vida volta mais rápido', img: 'vida', cor: ['#ffa3c4', '#d63a7c', '#7d123f'], passo: -45, base: 1800, fase: 30 },      // segundos
   ],
 };
 const Melhora = (() => {

@@ -6,7 +6,7 @@
 
   const BASE_SLOTS = 5, MAX_SLOTS = 9;   // vagas da fase vêm do gerador (5 a 7); até +2 extras
   const WIN_COINS = 10;
-  const MAX_LIVES = 5, vidaMs = () => Melhora.val('vida') * 1000;      // 20 min, menos com a melhoria Coração forte
+  const MAX_LIVES = 5, vidaMs = () => Melhora.val('vida') * 1000;      // 30 min, menos com a melhoria Coração forte
   const ANT_SPEED = 4.5;       // células por segundo (o quadro tem mais casas, então anda um pouco mais rápido)
   const SPAWN_GAP = 0.55;      // segundos entre uma formiga e outra saindo da caixa
   const PICK_PAUSE = 0.12;     // pegar o bloco é rápido (sem tranco)
@@ -323,7 +323,7 @@
     const free = S.slots.filter(s => !s).length;
     if (free < need) {
       S.shake = 0.35; sfx('err');
-      toast(need > 1 ? `Essas ${need} caixas estão ligadas: precisam de ${need} vagas livres!` : 'Sem vagas livres!', 1600);
+      if (!S.dry) { if (need > 1) Avisos.nao('Caixas ligadas!', `Precisam de ${need} vagas livres`); else Avisos.nao('Sem vagas!', 'Espere uma caixa terminar'); }
       return false;
     }
     if (!S.dry && !S.ch && !S.dd && !S.x1 && !save.midLevel) { save.midLevel = true; persist(); }   // fase começada (sair agora = desistir)
@@ -673,7 +673,7 @@
       const tg = findTarget(s.box.color, i);
       if (!tg) {
         s.wait = (s.wait || 0) + dt;
-        if (s.wait > 1.5 && !S.dry && !S.hintWait && S.ants.every(a => a.box !== s.box)) { S.hintWait = true; toast('Nenhum bloco dessa cor está livre: tire outra cor da frente', 2600); }
+        if (s.wait > 1.5 && !S.dry && !S.hintWait && S.ants.every(a => a.box !== s.box)) { S.hintWait = true; Avisos.nao('Cor presa!', 'Tire outra cor da frente primeiro'); }
         continue;
       }
       s.wait = 0;
@@ -706,7 +706,7 @@
     if (S.dry) { S.state = 'won'; return; }
     if (S.x1) { X1.limpou(); return; }
     S.time = Math.round(S.clk * 1000); S.helped = !!(S.power || S.conts || S.queen);
-    if (S.dd) { S.state = 'won'; S.winT = 0; setMode(null); sfx('win'); Sound.duck(3.5); confettiBurst(180); const st = S; setTimeout(() => { if (S === st) Eventos.dayEnd(st.dd, 100, st.helped ? null : st.time); }, 1500); return; }
+    if (S.dd) { S.state = 'won'; S.winT = 0; setMode(null); sfx('win'); Sound.duck(3.5); confettiBurst(180); const st = S; setTimeout(() => Avisos.depois(() => { if (S === st) Eventos.dayEnd(st.dd, 100, st.helped ? null : st.time); }), 1500); return; }
     S.newRec = !S.helped && setRecord(S.n, S.time, true);
     if (S.ch) { S.state = 'won'; S.winT = 0; sfx('win'); Sound.duck(3.5); confettiBurst(140); setTimeout(() => showChResult(), 1400); return; }
     S.state = 'won'; S.winT = 0; setMode(null);
@@ -728,7 +728,7 @@
     save.level = S.n + 1; save.coins += S.winCoins; coinHold = S.winCoins; persist();
     // o desenho completo reaparece no pano (ver draw) e chove confete
     confettiBurst(140);
-    setTimeout(showWinCard, 1500);
+    const stw = S; setTimeout(() => Avisos.depois(() => { if (S === stw) showWinCard(); }), 1500);
   }
   function showWinCard() {
     if (screen !== 'game') return;
@@ -747,6 +747,7 @@
     $('#winAlbumNum').textContent = got + ' de ' + al.length;
     const bar = $('#winAlbumBar');
     bar.style.transition = 'none'; bar.style.width = (Math.max(0, got - 1) / al.length * 100) + '%';
+    const npr = nPremios(); $('#winPr').hidden = !npr; $('#winPr span').textContent = npr === 1 ? '1 prêmio pronto' : npr + ' prêmios prontos';
     $('#winCard').hidden = false;
     drawWinArt();
     setTimeout(() => { bar.style.transition = ''; bar.style.width = (got / al.length * 100) + '%'; }, 1000);
@@ -773,6 +774,11 @@
     later(at, () => { paintStreak(stk, n, true); sfx('star'); });
   }
   let winAnimId = 0;
+  // prêmios que dá para pegar agora (missões e Baú do dia)
+  const msProntas = () => { const st = msState(); return !ckOnline ? 0 : st.m.filter(m => msFull(m) && !m.got).length + (!st.chest && st.m.every(m => m.got) ? 1 : 0); };
+  const nPremios = () => msProntas() + Hoje.prontos();
+  $('#winPr').addEventListener('click', () => { if ($('#winNext').disabled) return; irPremios = true; $('#winNext').click(); });
+  let irPremios = false;
   // o desenho concluído, emoldurado (cubos com um fio de vão, como no pano)
   function drawWinArt() {
     const cfg = S.cfg, rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
@@ -809,27 +815,10 @@
   }
   // moedas voando da tela até o contador (cosmético: o saldo já foi somado)
   let coinHold = 0;
-  function flyCoins(fromEl, n, done) {
-    const target = X1.wallet() || Hoje.wallet() || Social.wallet() || Loja.wallet() || $(!$('#col').hidden ? '#colCoins' : screen === 'game' ? '#coins' : '#hubCoins');
-    const a = fromEl.getBoundingClientRect(), b = target.getBoundingClientRect();
-    for (let i = 0; i < n; i++) {
-      const c = document.createElement('div');
-      c.className = 'fly-coin'; c.innerHTML = '<i class="coin"></i>';
-      c.style.left = (a.left + a.width / 2 - 11 + (Math.random() - 0.5) * 60) + 'px';
-      c.style.top = (a.top + a.height / 2 - 11 + (Math.random() - 0.5) * 30) + 'px';
-      document.body.appendChild(c);
-      setTimeout(() => {
-        const r = c.getBoundingClientRect();
-        c.style.transform = `translate(${b.left + 8 - r.left}px, ${b.top + 4 - r.top}px) scale(.8)`;
-      }, 30 + i * 45);
-      setTimeout(() => { c.remove(); target.classList.remove('hit'); void target.offsetWidth; target.classList.add('hit'); sfx('coin'); }, 760 + i * 45);
-    }
-    setTimeout(() => { coinHold = 0; refreshHud(); if (done) done(); }, 800 + n * 45);
-  }
   $('#winNext').addEventListener('click', () => {
     sfx('tap');
     $('#winNext').disabled = true;
-    flyCoins($('#winCoins'), 8, () => { $('#winCard').hidden = true; $('#winNext').disabled = false; nextLevel(); });
+    Avisos.moedas($('#winCoins'), coinHold, 8, () => { $('#winCard').hidden = true; $('#winNext').disabled = false; nextLevel(); });
   });
 
   async function nextLevel() {
@@ -969,12 +958,12 @@
   // ================= BOOSTERS =================
   function useBooster(kind) {
     if (!S || S.state !== 'play' || S.ch || S.x1 || S.dd) return;
-    if (powerLocked(kind)) { sfx('err'); toast(BOOSTER_NAMES[kind] + ': libera na fase ' + POWER_AT[kind] + ' 🔒', 1400); return; }
+    if (powerLocked(kind)) { sfx('err'); Avisos.nao('Ainda não!', BOOSTER_NAMES[kind] + ' libera na fase ' + POWER_AT[kind]); return; }
     closeTut();
     if (S.mode === kind) { setMode(null); return; }
     if (save.boosters[kind] <= 0) { offerBooster(kind); return; }
     if (kind === 'slot') {
-      if (S.slots.length >= S.maxSlots) { toast('Máximo de vagas atingido', 1200); return; }
+      if (S.slots.length >= S.maxSlots) { sfx('err'); Avisos.nao('Já está no máximo!', 'Não cabem mais vagas'); return; }
       S.slots.push(null); save.boosters.slot--; msPower('slot'); persist(); layout(); toast('+1 vaga!', 1000);
       slotPopFx(); return;
     }
@@ -989,7 +978,7 @@
   function doShuffle(gratis) {
     const all = [], lens = S.columns.map(c => c.length);
     S.columns.forEach(c => c.forEach(b => all.push(b)));
-    if (all.length < 2) { toast('Nada para embaralhar', 1000); return; }
+    if (all.length < 2) { Avisos.nao('Fila vazia!', 'Não há o que embaralhar'); return; }
     let cols = null;
     for (let t = 0; t < 200 && !cols; t++) {
       for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
@@ -1002,7 +991,7 @@
       }
       if (ok) cols = out;
     }
-    if (!cols) { toast('Não deu para embaralhar agora', 1200); return; }
+    if (!cols) { Avisos.nao('Agora não dá!', 'Tente de novo daqui a pouco'); return; }
     // guarda onde cada caixa estava (as fundas, fora da tela, saem do corte de baixo)
     const from = new Map();
     S.columns.forEach((col, c) => col.forEach((b, k) => { const r = queueRect(c, k); from.set(b, { x: r.x, y: Math.min(r.y, L.qClip) }); }));
@@ -1099,17 +1088,20 @@
       buttons: [
         { label: '📺 Assistir anúncio (+1)', cls: 'ad', onClick: async () => {
           hideModal();
-          if (await ad('booster_' + kind)) { save.boosters[kind]++; persist(); toast(`+1 ${name}`, 1200); }
+          if (await ad('booster_' + kind)) ganhaPoder(kind);
         } },
         save.coins >= price ? { html: `Comprar · ${Loja.coin}${price}`, onClick: () => {
-          save.coins -= price; save.boosters[kind]++; persist(); hideModal();
+          save.coins -= price; hideModal(); ganhaPoder(kind);
         } } : { html: `Comprar · ${Loja.mel}${Math.ceil(price / LOJA.melOuro)}<small>faltam ${price - save.coins} de ouro</small>`, cls: 'mel', onClick: () => {
-          hideModal(); Loja.pagar(Math.ceil(price / LOJA.melOuro), () => { save.boosters[kind]++; persist(); toast(`+1 ${name}`, 1200); });
+          hideModal(); Loja.pagar(Math.ceil(price / LOJA.melOuro), () => ganhaPoder(kind));
         } },
         { label: 'Agora não', cls: 'ghost', onClick: hideModal },
       ],
     });
   }
+
+  // ganhou ou comprou um poder: ele voa até o botão dele
+  function ganhaPoder(k, de) { save.boosters[k]++; persist(); sfx('star'); Avisos.premio({ b: [k] }, de); }
 
   function offerLockedSlot() {
     const btns = [
@@ -1160,12 +1152,12 @@
       for (let k = 0; k < Math.min(L.visible, col.length); k++) {
         if (!inside(queueRect(c, k), x, y)) continue;
         const box = col[k];
-        if (k > 0) { toast('Só a caixa da frente (ou use o gancho)', 1200); return; }
+        if (k > 0) { Avisos.nao('Essa não sai!', 'Só a da frente, ou use o Gancho'); return; }
         // grupo ligado: só sai quando todas as caixas dele estão na frente da fila
         // (o booster Pegar ignora essa regra e puxa o grupo inteiro)
         if (!groupReady(S.columns, box)) {
           S.shake = 0.35; sfx('err');
-          toast('Caixas ligadas só saem juntas: libere a frente de todas elas', 1800);
+          Avisos.nao('Caixas ligadas!', 'Só saem juntas: libere a frente de todas');
           return;
         }
         placeBox(c, k);
@@ -1180,7 +1172,7 @@
     e.stopPropagation(); unlockAudio();
     const kind = el.parentElement.dataset.b;
     if (!S || S.state !== 'play') return;
-    if (await ad('booster_' + kind)) { save.boosters[kind]++; persist(); refreshHud(); toast('+1 ' + BOOSTER_NAMES[kind], 1200); }
+    if (await ad('booster_' + kind)) ganhaPoder(kind);
   }));
   $('#bannerClose').addEventListener('click', () => setMode(null));
   // pausa: continuar, som, música, recomeçar ou voltar ao início
@@ -2020,6 +2012,7 @@
         setTimeout(() => b.classList.remove('bump'), 700);
         confettiBurst(70);
         setTimeout(() => { if (screen === 'hub') floatPlus($('#btnFormigueiro'), '🐜 +1'); }, 900);
+        if (irPremios) { setTimeout(() => { irPremios = false; if (hubLivre()) { if (msProntas()) $('#btnMissoes').click(); else Hoje.start(); } }, 700); return; }
         setTimeout(() => { if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen()) Loja.hub(true); }, 1500);
         setTimeout(maybeAskGoogle, 2600); setTimeout(X1.liberou, 2200);
       }
@@ -2069,9 +2062,9 @@
         { label: '📺 Assistir e ganhar 1 vida', cls: 'ad', onClick: async () => {
           hideModal();
           if (await ad('ganhar_vida')) {
-            save.lives = Math.min(MAX_LIVES, save.lives + 1);
+            const v = save.lives; save.lives = Math.min(MAX_LIVES, save.lives + 1);
             if (save.lives >= MAX_LIVES) save.livesAt = 0;
-            persist(); refreshHud(); toast('+1 ❤️', 1200);
+            persist(); Avisos.premio({ v: save.lives - v });
           }
         } },
         { html: `Encher vidas · ${Loja.mel}${LOJA.encherVidas}`, onClick: () => { hideModal(); Loja.buyLives(0, true); } },
@@ -2414,8 +2407,8 @@
   function closeCheckin() { if (ckBusy) return; $('#ck').hidden = true; $('#ckTip').hidden = true; }
   // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
   function maybeAutoCheckin() {
-    if (screen !== 'hub' || !ckCanClaim() || !save.tutorialDone) return;
-    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || Chat.isOpen() || Fases.isOpen() || document.querySelector('.ad-mock')) return;
+    if (screen !== 'hub' || irPremios || !ckCanClaim() || !save.tutorialDone) return;
+    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || Avisos.isOpen() || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || Chat.isOpen() || Fases.isOpen() || document.querySelector('.ad-mock')) return;
     openCheckin(true);
   }
   $('#btnCheckin').addEventListener('click', () => openCheckin(false));
@@ -2463,14 +2456,11 @@
     }
   }
   function giveReward(rw, fromEl, done) {
-    if (rw.coins) { save.coins += rw.coins; coinHold += rw.coins; }
-    if (rw.mel) { save.mel = (save.mel || 0) + rw.mel; floatPlus(fromEl, `${Loja.img('mel', 'fv')}+${rw.mel} mel`, 60); }
+    if (rw.coins) save.coins += rw.coins;
+    if (rw.mel) save.mel = (save.mel || 0) + rw.mel;
     const bs = rw.b ? [].concat(rw.b) : [];
     bs.forEach(k => save.boosters[k]++);
-    persist();
-    bs.forEach((k, i) => floatPlus(fromEl, `${boosterSvg(k)}+1 ${BOOSTER_NAMES[k]}`, 150 + i * 260));
-    if (rw.coins) flyCoins(fromEl, Math.min(10, Math.round(rw.coins / 15)), done);
-    else setTimeout(() => done && done(), 700 + bs.length * 260);
+    persist(); Avisos.premio({ coins: rw.coins, mel: rw.mel, b: bs }, fromEl, done);
   }
   // registra o dia como pego, paga o prêmio e depois abre os baús alcançados
   function grantDay(d) {
@@ -2792,7 +2782,7 @@
   // convite: na fase 11 e depois a cada 15 fases; nunca por cima de outra janela
   function maybeAskGoogle() {
     if (!Online.on || Online.logged || save.level < 11 || save.level < (save.noGoogle || 0)) return;
-    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || Chat.isOpen() || Fases.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
+    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || Avisos.isOpen() || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || Chat.isOpen() || Fases.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
     save.noGoogle = save.level + 15; persist(); Conta.open();
   }
   // ---- perfil ----
@@ -2867,8 +2857,7 @@
         text: BOOSTER_NAMES[k] + ' de graça para ajudar nesta fase!',
         buttons: [{ label: 'Pegar', onClick: () => {
           if (f.got) return;
-          f.got = true; save.boosters[k]++; persist(); hideModal(); refreshHud();
-          floatPlus(document.querySelector(`#boosters [data-b="${k}"]`), `${boosterSvg(k)}+1 ${BOOSTER_NAMES[k]}`, 100);
+          f.got = true; hideModal(); ganhaPoder(k);
           sfx('win');
         } }],
       });
@@ -3001,18 +2990,8 @@
   }
   function msLose() { if (save.ms) save.ms.m.forEach(m => { if (MS_KINDS[m.k].streak && !msFull(m)) m.n = 0; }); }
   function msPower(k) { if (S) S.power = true; if (!(S && S.dry)) Social.add('p_' + k); msEvent('power'); }
-  // aviso pequeno de missão completa (um de cada vez)
-  const msNotes = []; let msNoting = false;
-  function msNote(k) { msNotes.push(k); if (!msNoting) msNextNote(); }
-  function msNextNote() {
-    const k = msNotes.shift(); if (!k) { msNoting = false; return; }
-    msNoting = true;
-    const el = $('#msNote');
-    el.innerHTML = `${k.ic}<span><small>${k.small || 'Missão completa!'}</small>${k.t}</span>`;
-    el.classList.add('show'); sfx('star');
-    setTimeout(() => el.classList.remove('show'), 2400);
-    setTimeout(msNextNote, 2800);
-  }
+  // missão pronta: cartão no meio da tela (avisos.js)
+  function msNote(k) { if (!(S && S.dry) && !Hoje.isOpen()) Avisos.nota({ ic: k.ic, small: k.small, t: k.t }); }
   let msBusy = false, msPick = false;
   function msTime() {
     const t = Math.ceil(msLeft() / 60000), h = Math.floor(t / 60), m = t % 60;
@@ -3120,10 +3099,10 @@
     const curto = n => n >= 100000 ? Math.floor(n / 1000) + ' mil' : n.toLocaleString('pt-BR');
     const coinsHtml = '<i class="coin"></i>' + curto(save.coins - coinHold);
     // vidas: 5 corações (os que faltam ficam apagados) e o tempo da próxima ao lado
-    const livesHtml = Loja.infLives() ? `<span class="lvinf">${Loja.img('vida')}∞${Loja.isQueen() ? '' : ' ' + fmtLong(Loja.infLeft())}</span>` : `<span class="lvn">${Loja.img('vida')}<b>${save.lives}</b></span>` + (save.lives >= MAX_LIVES ? '<span class="lt">Cheio</span>' : '') +
+    const livesHtml = Loja.infLives() ? `<span class="lvinf">${Loja.img('vida')}∞${Loja.isQueen() ? '' : ' ' + fmtLong(Loja.infLeft())}</span>` : `<span class="lvn">${Loja.img('vida')}<b>${Math.max(0, save.lives - Avisos.segura.v)}</b></span>` + (save.lives >= MAX_LIVES ? '<span class="lt">Cheio</span>' : '') +
       (save.lives < MAX_LIVES && save.livesAt ? `<span class="lt">${fmtTime(save.livesAt - Date.now())}</span>` : '');
-    $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml; $('#hubMel').innerHTML = Loja.img('mel') + curto(save.mel || 0);
-    document.querySelectorAll('.lj [data-m] b').forEach(b => { b.textContent = (save.mel || 0).toLocaleString('pt-BR'); });
+    $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml; $('#hubMel').innerHTML = Loja.img('mel') + curto(Math.max(0, (save.mel || 0) - Avisos.segura.m));
+    document.querySelectorAll('.lj [data-m] b').forEach(b => { b.textContent = Math.max(0, (save.mel || 0) - Avisos.segura.m).toLocaleString('pt-BR'); });
     $('#btnHoje .dot').hidden = !Hoje.dot(); $('#btnCorreio .dot').hidden = !Central.novas(); $('#btnCorreio').hidden = !Online.on;
     if ($('#hubLives').innerHTML !== livesHtml) $('#hubLives').innerHTML = livesHtml;
     X1.botao();
@@ -3146,7 +3125,7 @@
     $('#btnSpeed').classList.toggle('ad', tl <= 0);
     $('#btnSpeed').classList.toggle('on', tl > 0 || !!(S && S.auto));
     document.querySelectorAll('#boosters button').forEach(el => {
-      const n = save.boosters[el.dataset.b];
+      const n = Math.max(0, save.boosters[el.dataset.b] - (Avisos.segura.b[el.dataset.b] || 0));
       const bd = el.querySelector('.bd');
       bd.textContent = n > 0 ? n : '📺';
       bd.classList.toggle('adbadge', n <= 0);
@@ -3199,7 +3178,14 @@
     svg: boosterSvg, names: BOOSTER_NAMES, now: colNow, today: ckToday, online: () => ckOnline, needOnline: ckNeedOnline, sync: () => {}, 
     note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
   // nada aberto por cima da tela inicial
-  const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
+  const hubLivre = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !Conta.isOpen() && $('#hmenu').hidden && !document.querySelector('.ad-mock');
+  const hubFree = () => hubLivre() && !Avisos.isOpen();
+  Avisos.init({ save: () => save, refresh: refreshHud, toast, sfx, svg: boosterSvg, names: BOOSTER_NAMES, livre: hubLivre, inGame: () => screen === 'game', seco: () => !!(S && S.dry), online: () => ckOnline, play: () => playLevel(save.level),
+    venceu: () => !!(screen === 'game' && S && S.state === 'won'), meio: () => (screen === 'game' ? Math.max(210, Math.min(L.by + L.bh / 2, innerHeight * .5)) : innerHeight * .45),
+    ouro: () => save.coins - coinHold, solta: q => { coinHold = Math.max(0, coinHold - q); }, infTx: () => (Loja.isQueen() ? '' : fmtLong(Loja.infLeft())),
+    checkin: () => ckCanClaim(), viuCheckin: () => { if (save.ck) { save.ck.auto = ckToday().day; persist(); } }, abreCheckin: () => openCheckin(false),
+    missoes: () => msProntas() > 0, abreMissoes: () => $('#btnMissoes').click(), formigueiro: () => $('#btnFormigueiro').click(),
+    acabou: () => { if (hubLivre() && !Loja.hub(false)) setTimeout(maybeAutoCheckin, 400); } });
   Salas.init({ save: () => save, persist, now: colNow, hold: () => coinHold, refresh: refreshHud, sync: syncTime, needOnline: ckNeedOnline, ad, soon: syncSoon, sfx, toast, sparks, floatPlus, confetti: confettiBurst, showModal, hideModal, names: BOOSTER_NAMES, give: giveReward, poderes: () => Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]), loja: () => setTab('shop') });
   Melhora.init({ save: () => save, persist, sfx, sparks, soon: syncSoon, voltou: () => { Salas.paint(); refreshHud(); } });
   Visual.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, sparks, soon: syncSoon, showModal, hideModal });
@@ -3267,9 +3253,9 @@
   if (quitMid) toast('Você saiu no meio da fase: ' + (Loja.infLives() ? '' : '−1 ❤️ e ') + 'a sequência zerou', 3200);
   if (meio) perguntaMeio();
   bootOnline();
-  readChallengeLink();
+  readChallengeLink(); Avisos.abrir();
   Social.boot(); Eventos.boot(); Equipe.lerConvite(); X1.boot();
-  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
+  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && !Avisos.isOpen() && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
   requestAnimationFrame(frame);
 
   // para testes no console

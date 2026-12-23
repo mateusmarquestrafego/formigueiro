@@ -88,7 +88,7 @@ const Eventos = (() => {
   const lvl = d => dayLevel(G.today().mo + 1, d);
   const dayOf = d => dd().d[d] || { t: 0, p: 0, w: 0 };
   function payBack(r, t) {
-    Loja.put(r); G.save().coins += r.coins; G.persist(); setTimeout(() => G.toast(`${t}: +${mil(r.coins)} de ouro${r.mel ? ` e +${r.mel} de mel` : ''}`, 2600), 1500);
+    Loja.put(r); G.save().coins += r.coins; G.persist(); Avisos.atrasado(r, t);
   }
   async function playDay(d) {
     if (busy) return; busy = true;
@@ -248,6 +248,14 @@ const Eventos = (() => {
     after: async won => { await sync(won); if (ev && ev.colp && !(ev.col && $('#meta').hidden === false)) { if (!ev.col) { const n = await rpc('colony_claim'), l = []; n.forEach((k, i) => { for (; k > 0; k--) l.push(Loja.parse(EVENTOS.colonia[i][2])); }); if (l.length) payBack(Loja.sum(l), 'A Meta da colônia foi batida'); ev.colp = false; } } },
     start(id) { act(async () => { if (await G.needOnline()) show(id); }); },
     reset() { ev = null; evAt = 0; }, MES, tick() { unpaid(); const q = G.save().dd; if (q) Object.keys(q.d).forEach(d => { if (q.d[d].w) guarda(dayLevel(+q.k.split('-')[1], +d)); }); if (G.online()) { dd(); mg(); } },
+    // pop-up de abertura: o evento que está valendo agora
+    destaque() {
+      if (!G.online() || off()) return null; const w = week(), falta = `Termina em ${fmt(w.left)}`;
+      if (w.on && w.kind === 0) return { cor: 'lr', t: 'Caça às migalhas', falta, img: MIG, d: 'Vença fases, junte migalhas e abra 4 baús.', chips: Loja.chips(Loja.sum(EVENTOS.migalhasBaus.map(x => Loja.parse(x[2])))), bt: 'Participar', tela: 'migas' };
+      if (w.on) return { cor: 'lr', t: 'Meta da colônia', falta, img: im('bau3'), d: 'Todos os jogadores juntos. Bateu a meta, todo mundo ganha!', chips: Loja.chips(Loja.sum(EVENTOS.colonia.map(x => Loja.parse(x[1 + 1])))), bt: 'Participar', tela: 'meta' };
+      const t = G.today(), q = dayOf(t.day); if (q.w) return { cor: 'vr', t: 'Corrida de formigas', falta: '', img: im('trofeu'), d: 'Você contra até 9 jogadores de verdade. O 1º lugar ganha:', chips: Loja.chips(Loja.parse(EVENTOS.corrida[0][2])), bt: 'Quero correr', tela: 'corrida' };
+      return { cor: 'vr', t: 'Desafio do dia', falta: `Tema: ${EVENTOS.temas[t.mo]}`, img: im('bau2'), d: 'Um desenho novo todo dia. Vença hoje e ganhe:', chips: Loja.chips(Loja.parse(EVENTOS.dia)), bt: 'Ver o desafio', tela: 'dia' };
+    },
     isOpen: () => OV.some(id => !$('#' + id).hidden),
     dot() { if (!G.online()) return false; const t = G.today(), s = G.save(), q = s.dd && s.dd.k === t.key ? s.dd : null; return !(q && q.d[t.day]) || !!(q && EVENTOS.selos.some((x, i) => stamps(q) >= need(i, q) && !q.got.includes(i))) || !!(s.mg && EVENTOS.migalhasBaus.some((x, i) => s.mg.n >= x[0] && !s.mg.got.includes(i))) || !!(ev && ev.colp); },
   };

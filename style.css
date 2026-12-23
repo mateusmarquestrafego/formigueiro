@@ -367,9 +367,6 @@ button.side .dot[hidden] { display: none; }
 .ms-fin .ck-go { margin: 0; font-size: 15px; padding: 12px; }
 .ms-swap { display: block; margin: 16px auto 0; background: none; color: #a08660; font-size: 13px; font-weight: 800; }
 .ms-swap[hidden] { display: none; }
-#msNote { position: fixed; left: 50%; top: calc(142px + env(safe-area-inset-top)); z-index: 45; display: flex; align-items: center; gap: 9px; background: #fff8e6; color: #5e3a1f; border-radius: 14px; padding: 7px 14px 7px 9px; font-size: 13px; font-weight: 900; line-height: 1.2; white-space: nowrap; box-shadow: 0 3px 0 #d9c49a, 0 8px 20px rgba(0,0,0,.3); transform: translate(-50%, -160px); opacity: 0; transition: transform .35s cubic-bezier(.3,1.4,.5,1), opacity .25s; pointer-events: none; }
-#msNote.show { transform: translate(-50%, 0); opacity: 1; }
-#msNote svg { width: 26px; height: 26px; } #msNote small { display: block; font-size: 11px; font-weight: 800; color: #2f8a3f; }
 
 /* ===== PRIMEIRAS FASES ===== */
 #boosters button.locked { background: #d9c7a3; box-shadow: 0 3px 0 #b9a478; }

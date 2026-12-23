@@ -135,8 +135,8 @@ const Social = (() => {
       let b;
       if (off()) b = offTx; else if (soc === 'erro' || (!soc && !Online.on)) b = nonet; else if (!soc) b = wait;
       else {
-        const V = SOCIAL.vidasDia, g = soc.gifts, one = g.length === 1, nv = soc.inv - soc.paid, h = im('vida', 'bi');
-        b = (g.length ? `<div class="cd vida"><span class="lv">${im('vida')}</span><div class="fx"><b>${esc(g[0])} te mandou uma vida</b>${one ? '' : `<small>${g.length === 2 ? 'e ' + esc(g[1]) + ' também' : `e mais ${g.length - 1} amigos`}</small>`}</div><button class="bt g" data-a="pegar">Pegar${one ? '' : ' ' + g.length}</button></div>` : '') +
+        limpaVidas(); const V = SOCIAL.vidasDia, cq = vCheio(), g = soc.gifts, one = g.length === 1, nv = soc.inv - soc.paid, h = im('vida', 'bi');
+        b = (g.length ? `<div class="cd vida"><span class="lv">${im('vida')}</span><div class="fx"><b>${esc(g[0])} te mandou uma vida</b><small>${one ? '' : (g.length === 2 ? 'e ' + esc(g[1]) + ' também' : `e mais ${g.length - 1} amigos`) + ' · '}${soc.gx ? vSome() : ''}</small></div><button class="bt ${cq ? 'x' : 'g'}" data-a="pegar"${cq ? ' disabled' : ''}>${cq ? 'Cheio' : 'Pegar' + (one ? '' : ' ' + g.length)}</button></div>` : '') +
           (nv > 0 || soc.mine ? `<div class="cd vida"><span class="lv">${im('bau1a')}</span><div class="fx"><b>Prêmio do convite!</b><small>${nv > 0 ? (nv === 1 ? '1 amigo chegou' : nv + ' amigos chegaram') + ' à fase 10' : 'Você chegou à fase 10'}</small></div><button class="bt g" data-a="premioconv">Pegar</button></div>` : '') +
           soc.reqs.map(r => `<div class="fr2">${face(r.c, r.t)}<div class="fx"><b>${esc(r.n)}</b>${tit(r.t)}<small>quer ser seu amigo</small></div><button class="bt g s" data-a="sim:${r.t}">Aceitar</button><button class="bt w s" data-a="nao:${r.t}">✕</button></div>`).join('') +
           `<button class="bt r l" data-a="pedir">${h}${soc.asked ? 'Pedido enviado ✓' : 'Pedir vidas aos amigos'}</button><div class="obs">Hoje: você mandou ${soc.sent} de ${V} · recebeu ${soc.got} de ${V}</div><div class="tt">Meus amigos</div>` +
@@ -220,12 +220,17 @@ const Social = (() => {
   const localMe = () => ({ me: true, g: 0, s: 0, b: 0, best: null, queen: Loja.isQueen() });      // sem internet o próprio perfil ainda abre
 
   // ---------- vidas ----------
-  const cheio = () => G.showModal({ title: 'Seus corações já estão cheios! ❤️', text: soc && soc.gifts && soc.gifts.length ? 'A vida do seu amigo não se perde: ela fica aqui esperando até você precisar.' : 'Peça quando gastar alguma vida.', buttons: [{ label: 'Entendi', onClick: G.hideModal }] });
-  async function pegar() {
-    if (Loja.infLives()) { G.toast('Você está com vidas infinitas. As dos amigos ficam guardadas aqui ❤️', 2400); return false; }
+  const cheio = () => G.showModal({ title: 'Seus corações já estão cheios! ❤️', text: soc && soc.gifts && soc.gifts.length ? 'Gaste uma vida para poder pegar. A vida de amigo espera 24 horas e depois some.' : 'Peça quando gastar alguma vida.', buttons: [{ label: 'Entendi', onClick: G.hideModal }] });
+  // vida de amigo vale 24 horas: soc.gx = segundos que faltam para cada uma sumir (conferido no servidor)
+  function limpaVidas() { if (!soc || !soc.gx) return; const p = (Date.now() - socAt) / 1000; while (soc.gx.length && soc.gx[0] <= p) { soc.gx.shift(); soc.gifts.shift(); } }
+  const vCheio = () => Loja.infLives() || G.lives() >= G.maxLives;
+  function vSome() { const m = Math.max(1, Math.ceil((soc.gx[0] - (Date.now() - socAt) / 1000) / 60)); return 'Some em ' + (m >= 60 ? Math.floor(m / 60) + 'h' : m + ' min'); }
+  function vidas() { limpaVidas(); const n = soc && soc.gifts ? soc.gifts.length : 0; return { n, de: n ? soc.gifts[0] : '', some: n && soc.gx ? vSome() : '', cheio: vCheio() }; }
+  async function pegar(el) {
+    if (Loja.infLives()) { G.toast('Suas vidas estão infinitas agora', 1900); return false; }
     const room = G.maxLives - G.lives(); if (room <= 0) { cheio(); return false; }
     const k = await rpc('take_lives', { p_n: room });
-    if (k) { G.addLives(k); G.sfx('win'); soc.gifts.splice(0, k); G.toast('+' + k + ' ❤️' + (soc.gifts.length ? ' · as outras ficam esperando' : ''), 2000); }
+    if (k) { G.addLives(k); G.sfx('win'); soc.gifts.splice(0, k); if (soc.gx) soc.gx.splice(0, k); Avisos.premio({ v: k }, el); }
     await news(); return k > 0;
   }
   async function pedir() {
@@ -342,7 +347,7 @@ const Social = (() => {
     init, show, win, flush, news, add, stats: st, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: (t, z) => openProf(t, z),
     edited() { if (!$('#perfil').hidden) openProf(null); },
     reset() { soc = null; socAt = 0; data = {}; prof = null; tot = null; Visual.reset(); },
-    presentes: () => soc && soc.gifts ? soc.gifts.length : 0, pegarVidas: pegar,
+    vidas, presentes: () => vidas().n, pegarVidas: pegar,
     boot() { readInvite(); tryPrize(); },
     queen: () => rpc('test_queen').then(ok => { if (ok) { data = {}; return news(); } }).catch(() => {}),
     isOpen: () => Visual.isOpen() || OV.some(id => !$('#' + id).hidden),

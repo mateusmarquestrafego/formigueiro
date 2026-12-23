@@ -29,7 +29,6 @@
 #btnHoje > span:last-child { white-space: nowrap; }
 #hubMel { display: inline-flex; align-items: center; gap: 4px; background: none; box-shadow: none; padding: 5px 2px; color: #fff6e6; font-size: 15px; font-weight: 800; text-shadow: 0 2px 0 rgba(80,40,10,.45); } #hubMel img { height: 22px; filter: drop-shadow(0 2px 0 rgba(80,40,10,.35)); }
 #modal .btns .co { display: inline-block; height: 1.2em; width: auto; vertical-align: -.25em; margin: 0 4px 0 2px; } #modal .btns small { display: block; } #modal .btns .mel { background: linear-gradient(#ffb020, #e07800); color: #fff; box-shadow: 0 4px 0 #a85400; }
-#msNote img { width: 30px; height: 30px; object-fit: contain; }
 .ck-seq { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 12px 2px; padding: 6px 10px; border-radius: 12px; background: #fff3d6; color: #5e3a1f; line-height: 1.15; } .ck-seq img { height: 28px; } .ck-seq b { display: block; font-weight: 900; font-size: 14px; } .ck-seq small { display: block; font-size: 11px; font-weight: 700; }
 @media (max-height: 800px) and (min-height: 701px) { .hub-side { top: calc(108px + env(safe-area-inset-top)); gap: 5px; } button.side .ic { width: 44px; height: 44px; } }
 @media (max-height: 670px) { .hub-side { top: calc(84px + env(safe-area-inset-top)); gap: 2px; } button.side { gap: 0; } button.side .ic { width: 38px; height: 36px; } #hub button.side .ic { font-size: 26px; } button.side .ic img { width: 32px; height: 32px; } }

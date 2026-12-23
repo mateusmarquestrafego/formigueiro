@@ -127,6 +127,8 @@ const Central = (() => {
     G.showModal({ title: `Denunciar ${nome}`, extra: x, cls: 'top', text: 'Qual é o problema?', buttons: [...(equipe ? [0, 2] : [0, 1, 2]).map(k => ({ label: CENTRAL.motivos[k], onClick: () => manda(k) })), { label: 'Voltar', cls: 'ghost', onClick: G.hideModal }] });
   }
   return {
+    ultima: () => news()[0] || null, presentes: () => (d && d.mails ? d.mails.filter(m => m.g && !m.got).length : 0), perdidas: () => (d && d.lost ? d.lost.filter(m => !m.read) : []),
+    perdeu(l) { tela = 'passou'; $('#central').hidden = false; ACT.perdi(l); },
     show, close, isOpen, denuncia, barra, novas, suspensa,
     tick: () => { barra(); return load(false); },
     reset() { d = null; at = 0; },

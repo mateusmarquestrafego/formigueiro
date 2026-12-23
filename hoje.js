@@ -57,7 +57,7 @@ const Hoje = (() => {
   function paga(l, t) {
     if (!l.length) return;
     const r = Loja.sum(l.map(Loja.parse)); Loja.put(r); G.save().coins += r.coins;
-    setTimeout(() => G.toast(`${t}: +${r.coins} de ouro${r.mel ? ` e +${r.mel} de mel` : ''}`, 2800), 2000);
+    Avisos.atrasado(r, t);
   }
   function tem(q, k) {      // quanto já fez de cada tarefa
     if (k === 't') return min(q);
@@ -75,17 +75,17 @@ const Hoje = (() => {
 
   // ---------- o que o jogo avisa ----------
   function add(k) { const q = st(), a = feitas(q); q[k] = (q[k] || 0) + 1; aviso(q, a); }
-  function aviso(q, a) { if (!q.b && feitas(q) > a) G.note(im('bau2'), 'Baú do dia', 'Tarefa feita: pegue seu prêmio!'); }
+  function aviso(q, a) { if (!q.b && feitas(q) > a) G.note(im('bau2'), 'Baú do dia', 'Tarefa feita'); }
   function video() {
     const q = st(), a = feitas(q); q.v++; aviso(q, a);
-    if (HOJE.videos.some(x => x[0] === q.v)) G.note(im('video'), 'Vídeos do dia', 'Prêmio liberado!');
+    if (HOJE.videos.some(x => x[0] === q.v)) G.note(im('video'), 'Vídeos do dia', 'Prêmio liberado');
     G.persist();
   }
   // chamado a cada quadro da fase: formiga andando conta; parou, conta só mais alguns segundos
   function tempo(dt, S) {
     if (S.ants.length) S.folga = HOJE.graca; else if (!(S.folga > 0)) return; else S.folga -= dt;
     const q = st(), m = min(q), a = feitas(q); q.t += dt; solta += dt;
-    if (min(q) !== m) { aviso(q, a); if (HOJE.tempo.some(x => x[0] === min(q))) G.note(im('relogio'), 'Tempo jogado', min(q) === 60 ? '1 hora: pegue seu prêmio!' : `${min(q)} min: pegue seu prêmio!`); }
+    if (min(q) !== m) { aviso(q, a); if (HOJE.tempo.some(x => x[0] === min(q))) G.note(im('relogio'), 'Tempo jogado', min(q) === 60 ? '1 hora de jogo' : `${min(q)} minutos de jogo`); }
     if (solta > 15) { solta = 0; G.persist(); }
   }
 
@@ -158,6 +158,9 @@ const Hoje = (() => {
     tick() { if (G.online()) { st(); semana(); } },
     dot() { if (!G.online()) return false; const q = st(), m = semana(); return podeBau(q) || pK(q) || podeSem(m) || pT(q) || pV(q) || faltaV(q); },
     resumo() { const q = st(); return q.b ? 'Aberto! Amanhã tem outro' : podeBau(q) ? 'Pronto para abrir!' : pK(q) ? 'Tem prêmio para pegar!' : `${pegas(q)} de ${HOJE.tarefas.length} tarefas`; },
+    // quantos prêmios dá para pegar agora
+    prontos() { if (!G.online()) return 0; const q = st(); return HOJE.tarefas.filter(x => feita(q, x) && !pega(q, x)).length + (podeBau(q) ? 1 : 0) + (podeSem(semana()) ? 1 : 0) + HOJE.tempo.filter((x, i) => min(q) >= x[0] && !q.tg.includes(i)).length + HOJE.videos.filter((x, i) => q.v >= x[0] && !q.vg.includes(i)).length; },
+    pronto() { return this.prontos() > 0; },
     faltaVideo: () => G.online() && faltaV(st()),
     wallet: () => (isOpen() ? $('#hubCoins') : null),
   };

@@ -137,13 +137,9 @@ const Loja = (() => {
     if (r.inf) s.infUntil = Math.max(G.now(), s.infUntil || 0) + r.inf * 3600e3;
   }
   function give(r, el, done) {
-    r = real(r); put(r); G.persist();
-    const c = count(r.b); let i = 0;
-    if (r.mel) G.floatPlus(el, `${im('mel', 'fv')}+${mil(r.mel)} mel`, 150 + 260 * i++);
-    for (const k in c) G.floatPlus(el, `${G.svg(k)}+${c[k]} ${G.names[k]}`, 150 + 260 * i++);
-    if (r.inf) G.floatPlus(el, `${im('vida', 'fv')}Vidas infinitas +${r.inf}h`, 150 + 260 * i++);
-    G.sparks(el);
-    if (r.coins) G.giveCoins(r.coins, el, done); else setTimeout(() => done && done(), 700 + i * 200);
+    r = real(r); put(r); G.save().coins += r.coins || 0; G.persist();
+    if (el && el.isConnected) G.sparks(el);
+    Avisos.premio(r, el, done);
   }
 
   // ---------- estado ----------
@@ -184,8 +180,8 @@ const Loja = (() => {
   }
   function leaves(q) {
     const p = pass(), a = lvOf(p), e = extras(p); p.pts += q; G.persist();
-    if (extras(p) > e) G.note(LEAF, 'Passe do mês', 'Baú extra liberado!');
-    if (lvOf(p) > a) G.note(LEAF, 'Passe do mês', 'Nível ' + lvOf(p) + ' alcançado!');
+    if (extras(p) > e) G.note(LEAF, 'Passe do mês', 'Baú extra');
+    if (lvOf(p) > a) G.note(LEAF, 'Passe do mês', 'Nível ' + lvOf(p));
   }
   const bausProntos = () => Math.floor((G.save().level - 1) / LOJA.baus.cada) - (G.save().fb || 0);
   const bauGrande = k => (k * LOJA.baus.cada) % LOJA.baus.grande === 0;
@@ -263,12 +259,12 @@ const Loja = (() => {
     if (isQueen()) { G.toast('Você já tem vidas infinitas 👑', 1600); return; }
     if (!i && (infLives() || G.livesFull())) { G.toast(infLives() ? 'Suas vidas estão infinitas' : 'Suas vidas já estão cheias ❤️', 1600); return; }
     const n = i ? LOJA.vidaHora : LOJA.encherVidas;
-    const ok = () => { if (i) put({ b: [], inf: 1 }); else G.fillLives(); G.persist(); G.sfx('win'); G.toast(i ? 'Vidas infinitas por 1 hora! ❤️' : 'Vidas cheias! ❤️', 1800); refresh(); if (fim) fim(); };
+    const ok = () => { if (i) put({ b: [], inf: 1 }); else G.fillLives(); G.persist(); G.sfx('win'); if (i) Avisos.premio({ inf: 1 }); else G.toast('Vidas cheias!', 1800); refresh(); if (fim) fim(); };
     if (direto) pagar(n, ok, back); else confirma(i ? 'Vidas infinitas' : 'Encher vidas', i ? 'Jogue 1 hora sem perder vidas.' : 'Suas 5 vidas voltam na hora.', n, ok);
   }
   function trocar(n, el) { const q = n * LOJA.melOuro; confirma('Trocar mel por ouro', `${mil(n)} de mel viram ${mil(q)} de ouro. Ouro não vira mel.`, n, () => { G.sfx('win'); give(parse('moedas ' + q), el, refresh); refresh(); }); }
   function comprarPoder(k, el) {
-    const s = G.save(), c = LOJA.poder[k], ok = () => { if (s.coins < c) return; s.coins -= c; s.boosters[k]++; G.persist(); G.sfx('star'); G.floatPlus(el.isConnected ? el : document.body, `${G.svg(k)}+1 ${G.names[k]}`); refresh(); };
+    const s = G.save(), c = LOJA.poder[k], ok = () => { if (s.coins < c) return; s.coins -= c; s.boosters[k]++; G.persist(); G.sfx('star'); Avisos.premio({ b: [k] }, el); refresh(); };
     if (s.coins < c) { G.toast(`Faltam ${mil(c - s.coins)} de ouro`, 1600); return; }
     G.showModal({ title: G.names[k], text: `Você tem ${s.boosters[k]}. Comprar mais 1?`, buttons: [{ html: `Usar ${coin}${mil(c)}`, onClick: () => { G.hideModal(); ok(); } }, { label: 'Agora não', cls: 'ghost', onClick: G.hideModal }] });
   }
@@ -472,6 +468,11 @@ const Loja = (() => {
     infLeft: () => isQueen() ? Infinity : Math.max(0, (G.save().infUntil || 0) - G.now()),
     wallet() { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },
     dots: () => ({ passe: pending(pass()).length > 0 || extras(pass()) > 0 || dailyReady(), baus: bausProntos() > 0, shop: giftLeft() > 0 && Hoje.faltaVideo() }),
+    // pop-up de abertura: oferece o passe que a pessoa ainda não tem (null para quem já é Rainha)
+    vitrine() {
+      const p = pass(); if (isQueen()) return null; const t = p.prem ? 2 : 1;
+      return { t: t === 1 ? 'Passe Premium' : 'Passe Rainha', falta: faltaTx(), tela: t === 1 ? 'passe' : 'rainha', d: `Suba os ${MAX} níveis do passe e ganhe tudo isto a mais:`, chips: chips(sum(LOJA.passe.map(l => parse(l[t])))) };
+    },
     bausProntos, leaf: LEAF, passeDias: dias, img: im, folha: n => it(LEAF, n),
   };
 })();
