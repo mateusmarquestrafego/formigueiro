@@ -17,7 +17,8 @@ const X1C = {
 const X1 = (() => {
   let G = null, me = null, M = null, kind = 'g', board = {}, find = null, busy = false, ghostTick = 0;
   const $ = s => document.querySelector(s);
-  const OV = ['x1', 'x1b', 'x1v', 'x1f', 'x1r', 'x1k', 'x1p'];
+  let log = null;
+  const OV = ['x1', 'x1b', 'x1v', 'x1f', 'x1r', 'x1k', 'x1p', 'x1l'];
   const mil = n => (+n).toLocaleString('pt-BR');
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const rpc = (f, a = {}) => Online.call('x1_' + f, a);
@@ -77,9 +78,13 @@ const X1 = (() => {
       const b = X1C.bau, w = Math.min(b.vitorias, d.w);
       const pz = d.pz.length ? bt(`Pegar prêmio de ${MES[+d.pz[0].m.split('-')[1] - 1]}`, 'y pula', 'premio') : '';
       return `<div class="in">${topo}${pz}<button class="palco1" data-a="ranks"><i class="ray1"></i>${mio}</button>
-        <div class="nus1"><div><b>${mil(me.g)}</b>${me.g === 1 ? 'partida' : 'partidas'}</div><div><b>${mil(me.w)}</b>${me.w === 1 ? 'vitória' : 'vitórias'}</div><div><b>${me.g ? Math.round(me.w / me.g * 100) : 0}%</b>vence</div></div>
+        <button class="nus1" data-a="partidas"><div><b>${mil(me.g)}</b>${me.g === 1 ? 'partida' : 'partidas'}</div><div><b>${mil(me.w)}</b>${me.w === 1 ? 'vitória' : 'vitórias'}</div><div><b>${me.g ? Math.round(me.w / me.g * 100) : 0}%</b>vence</div><em>Ver minhas partidas ›</em></button>
         <div class="tk1">${im(d.bau ? 'bau1a' : 'bau1', 'tb1' + (bauOk() ? ' treme' : ''))}<div class="fx1"><b>Baú do x1</b>${d.bau ? '<small>Amanhã tem outro!</small>' : barra(w / b.vitorias * 100, `${w} de ${b.vitorias} vitórias hoje`, 's')}</div>${d.bau ? '<em>✓</em>' : bauOk() ? bt('Abrir', 'g p', 'bau') : prem(b.premio)}</div>
         <div class="sp1"></div>${bt('Procurar partida', 'g xl1', 'procurar', 'não gasta vida')}<div class="dois1">${bt('Chamar amigo', 'a', 'amigo', 'não vale rank')}${bt('Ranking', 'y', 'ranking', 'top 10 ganha mel')}</div></div>`;
+    },
+    x1l() {
+      const ha = s => s < 3600 ? `há ${Math.max(1, Math.floor(s / 60))} min` : s < 86400 ? `há ${Math.floor(s / 3600)}h` : s < 172800 ? 'ontem' : `há ${Math.floor(s / 86400)} dias`, fez = (ms, p) => ms ? G.clock(ms) : (p || 0) + '%';
+      return `<div class="in">${bar('Minhas partidas')}${log === 'erro' ? nonet : !log ? wait : !log.length ? '<div class="vz1"><b>Nenhuma partida ainda</b><small>Jogue o x1 e ela aparece aqui</small></div>' : log.map(r => `<${r.t ? `button data-a="perfil:${r.t}"` : 'div'} class="ln1 pt11 ${r.res === 1 ? 'g' : r.res ? 'd' : ''}"><strong>${r.res === 1 ? 'Ganhou' : r.res ? 'Perdeu' : 'Empate'}</strong>${r.n ? av(r.c || 0, 38, 'fam1', r.t || 'x') : im('relogio', 'rl1')}<b class="fx1">${esc(r.n || 'Relógio')}<small>${fez(r.ms, r.pct)}${r.n ? ' x ' + fez(r.oms, r.opct) : ''} · ${ha(r.s)}</small></b>${r.k === 'f' ? '<span class="vt1"><small>amigo</small></span>' : r.d ? `<span class="vt1 kq1${r.d > 0 ? 'v' : 'd'}">${r.d > 0 ? '+' : '−'}${Math.abs(r.d)}</span>` : ''}</${r.t ? 'button' : 'div'}>`).join('')}</div>`;
     },
     x1b() {
       const f = find && find.room;
@@ -299,9 +304,10 @@ const X1 = (() => {
   const dar = (r, el) => new Promise(ok => { G.sfx('win'); Loja.give(r, el, ok); });
   const ACT = {
     close(_, el) { el.closest('.lj').hidden = true; G.refresh(); },
-    again() { if (!$('#x1k').hidden) { board = {}; paint('x1k'); loadBoard(); return; } me = null; paint('x1'); home().catch(() => {}); },
+    again() { if (!$('#x1l').hidden) { ACT.partidas(); return; } if (!$('#x1k').hidden) { board = {}; paint('x1k'); loadBoard(); return; } me = null; paint('x1'); home().catch(() => {}); },
+    async partidas() { log = null; show('x1l'); try { log = await rpc('log'); } catch (e) { log = 'erro'; } if (!$('#x1l').hidden) paint('x1l'); },
     ranks: () => show('x1r'), ranking() { show('x1k'); loadBoard(); }, tab(k) { kind = k; paint('x1k'); $('#x1k .lista1').scrollTop = 0; loadBoard(); },
-    perfil: t => { $('#perfil').style.zIndex = 23; Social.openProfile(t); },
+    perfil: t => { Social.openProfile(t, 23); },
     procurar: () => { if (!find) procurar(null); }, cancelar: () => parar(true), convidar,
     amigo: () => act(async () => { const r = await rpc('room'); if (r.t != null) entrar(r); else procurar({ m: r.m, code: r.code }); }),
     bau: (_, el) => act(async () => { if (!bauOk()) return; day().bau = true; Social.add('bx'); G.persist(); G.soon(); await dar(Loja.parse(X1C.bau.premio), el); paint('x1'); G.refresh(); }),

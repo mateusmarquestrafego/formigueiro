@@ -163,7 +163,7 @@ const Social = (() => {
       return `<div class="in"><div class="bar">${back}<b>${me ? 'Meu perfil' : 'Perfil'}</b>${me ? '<button class="wal" data-a="editar">Editar</button>' : ''}</div>
       <div class="tp"><${me ? 'button data-a="visu" aria-label="Mudar meu visual"' : 'div'} class="vgr">${face(p.c, me ? 'me' : p.t)}</${me ? 'button' : 'div'}><div class="nmm">${p.queen ? crown : ''}${esc(n)}</div>${tit(me ? 'me' : p.t)}<small>Fase ${me ? s.level : p.l}${p.since ? ' · joga desde ' + mes(p.since) : ''}</small></div>
       ${me ? `<button class="cd amb vbt" data-a="visu">🎨<b>Meu visual<small>${Visual.total() ? `${mil(Visual.total())} para pegar!` : `${mil(Visual.tenho())} de ${mil(Visual.todos())} coletados`}</small></b><i class="dot"${Visual.total() ? '' : ' hidden'}></i><span>›</span></button>` : ''}${me && !Online.logged ? '<button class="cd amb cta" data-a="conta">🔒<b>Guarde seu progresso<small>Crie sua conta ou entre</small></b><span>›</span></button>' : ''}${me ? '<button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>' : ''}
-      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}${me ? Visual.colecao() : ''}${Equipe.perfil(p.eq)}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
+      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}${me ? Visual.colecao() : ''}${Equipe.perfil(p.eq)}<div class="tt">Melhores tempos das fases</div><${p.r3 ? 'button data-a="podios"' : 'div'} class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></${p.r3 ? 'button' : 'div'}>${p.r3 ? '<button class="no vpd" data-a="podios">Ver quais fases ›</button>' : ''}${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
       <div class="cd cq"><div class="cqt"><b>Conquistas</b><span>${tot} de ${ALL.length}</span></div>${med.length ? `<div class="mds">${med.map(medal).join('')}</div>` : `<small>${me ? 'Vença fases para ganhar suas medalhas.' : 'Nenhuma medalha ainda.'}</small>`}${me ? `<button class="bt ${rd ? 'g' : 'y'} s" data-a="conq">${rd ? `Pegar prêmios (${rd})` : 'Ver todas'}</button>` : ''}</div>
       ${me ? '' : `<div class="two"><button class="bt g fx st" data-a="adicionar"${p.friend || p.asked ? ' disabled' : ''}>${p.friend ? 'Amigos ✓' : p.asked ? 'Pedido enviado' : 'Adicionar'}</button><button class="bt p fx st" data-a="desafiar">Desafiar</button></div>${p.friend ? '<button class="no" data-a="remover">Remover dos amigos</button>' : ''}<button class="no" data-a="denunciar">Denunciar</button>`}</div>`;
     },
@@ -211,8 +211,8 @@ const Social = (() => {
   }
   let tot = null;
   async function totais() { if (off() || !Online.on) return; try { await G.sync(); tot = await rpc('my_totals'); } catch (e) { tot = tot || 'erro'; } if (!$('#stats').hidden) paint('stats'); }
-  async function openProf(t) {
-    prof = null; show('perfil');
+  async function openProf(t, z) {
+    $('#perfil').style.zIndex = z || ''; prof = null; show('perfil');
     if (!t && off()) { prof = localMe(); paint('perfil'); return; }
     try { if (!t) await G.sync(); const [p, tp, eq] = await Promise.all([rpc('profile', { p_tag: t || null }), rpc('level_tops', { p_tag: t || null }).catch(() => null), rpc('team_stats', { p_tag: t || null }).catch(() => null)]); prof = p ? { ...p, ...tp, eq } : 'erro'; } catch (e) { prof = t ? 'erro' : localMe(); }
     paint('perfil');
@@ -311,6 +311,7 @@ const Social = (() => {
       await news();
     }),
     adicionar: () => act(async () => { const p = prof, r = await rpc('ask_friend', { p_tag: p.t }); if (r === 'ok') p.friend = true; else if (r === 'pedido') p.asked = true; G.toast({ ok: 'Agora vocês são amigos! 🎉', pedido: 'Pedido enviado para ' + p.n, cheio: 'Muitos pedidos. Tente outro dia.' }[r] || SAY[r], 1800); paint('perfil'); await news(); }),
+    podios() { if (prof.me) Fases.show('pod'); else Fases.show('pod', { t: prof.t, n: prof.n }); },
     denunciar() { Central.denuncia(prof.n, prof.t); },
     remover() { const p = prof; G.showModal({ title: `Remover ${p.n}?`, text: 'Vocês deixam de trocar vidas.', buttons: [{ label: 'Remover', cls: 'danger', onClick: () => { G.hideModal(); act(async () => { await rpc('drop_friend', { p_tag: p.t }); p.friend = false; paint('perfil'); await news(); }); } }, { label: 'Voltar', cls: 'ghost', onClick: G.hideModal }] }); },
     desafiar: () => act(async () => {
@@ -338,7 +339,7 @@ const Social = (() => {
     window.addEventListener('hashchange', readInvite);
   }
   return {
-    init, show, win, flush, news, add, stats: st, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: t => openProf(t),
+    init, show, win, flush, news, add, stats: st, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: (t, z) => openProf(t, z),
     edited() { if (!$('#perfil').hidden) openProf(null); },
     reset() { soc = null; socAt = 0; data = {}; prof = null; tot = null; Visual.reset(); },
     presentes: () => soc && soc.gifts ? soc.gifts.length : 0, pegarVidas: pegar,

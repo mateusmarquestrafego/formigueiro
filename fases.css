@@ -1,0 +1,25 @@
+/* tela Fases (fases.tela.js) */
+#btnFases { position: absolute; padding: 0; background: none; z-index: 1; border-radius: 16px; } #btnFases[hidden] { display: none; }
+#btnFases span { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap; background: #fff8e6; color: #5e3a1f; font-weight: 900; font-size: 13.5px; border-radius: 99px; padding: 7px 14px; box-shadow: 0 3px 0 #0003; } #btnFases span[hidden] { display: none; }
+#fases { --k: #12491f; z-index: 24; background: radial-gradient(120% 60% at 50% 0, #b6ee6a, #3fae4c 45%, #12592f); }
+.fzt { position: relative; display: flex; gap: 4px; background: #0004; border-radius: 17px; padding: 4px; margin-bottom: 13px; } #fases .fzt button { flex: 1; text-align: center; color: #eaffdf; font-weight: 900; font-size: calc(14.5*var(--p)); border-radius: 14px; padding: 9px 2px; } #fases .fzt .on { background: linear-gradient(#ffd14a, #f09412); color: #5a2f10; box-shadow: inset 0 2px 0 #fff8; }
+.fzg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px 10px; }
+#fases .fzc { position: relative; min-width: 0; border-radius: 18px; background: linear-gradient(#fffaf0, #f3dfb6); box-shadow: inset 0 0 0 2px #fff, 0 4px 0 #0003; padding: 9px 5px 8px; text-align: center; color: #5a2f10; content-visibility: auto; contain-intrinsic-size: auto 132px; } #fases .fzc.o1 { background: linear-gradient(#fff2a8, #ffc83e); }
+.fzc .th { display: grid; place-items: center; height: calc(74*var(--p)); margin-bottom: 5px; font-size: 38px; font-weight: 900; color: #c9a25e; } .fzc canvas { max-height: 100%; max-width: 92%; object-fit: contain; min-height: 0; height: calc(74*var(--p)); } .fzc b { display: block; font-weight: 900; font-size: calc(15*var(--p)); } .fzc small { font-weight: 800; font-size: calc(12.5*var(--p)); color: #a8703a; }
+.fzc em { position: absolute; right: 4px; top: 4px; font-style: normal; font-weight: 900; font-size: calc(13.5*var(--p)); color: #fff; border-radius: 99px; padding: 3px 8px; border: 2px solid #fff; box-shadow: 0 2px 3px #0004; } .fzc .p1 { background: #e0940c; } .fzc .p2 { background: #7f8fa6; } .fzc .p3 { background: #b8652f; } .fzc .pn { background: #4c86e8; }
+.fzv { margin-top: 34px; }
+.fzd { position: relative; border-radius: 24px; background: linear-gradient(#fffaf0, #f3dfb6); box-shadow: inset 0 0 0 3px #fff, 0 5px 0 #0003; padding: 13px; color: #5a2f10; margin-bottom: 13px; } .fzd h3 { text-align: center; font-weight: 900; font-size: calc(22*var(--p)); margin: 2px 0 11px; } .fzd .esc { color: #8a5a2a; text-shadow: none; padding: 9px; }
+.fzq { display: grid; place-items: center; height: min(calc(235*var(--p)), 31vh); box-sizing: border-box; border-radius: 18px; border: 7px solid #8a5530; background: repeating-conic-gradient(#f7dcd8 0 25%, #f2cfcb 0 50%) 0 0/44px 44px; padding: 11px; margin-bottom: 10px; font-size: 80px; font-weight: 900; color: #b07a4a; } .fzq canvas { max-width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+:is(#fases, #central) .fzl { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; color: #5a2f10; border-radius: 14px; padding: 6px 12px; margin-top: 6px; background: #fff8; font-weight: 900; font-size: calc(16*var(--p)); } .fzl b { min-width: 20px; font-weight: 900; } .fzl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :is(#fases, #central) .fzl.me { background: linear-gradient(#fff2a8, #ffd057); } .fzl .fc { width: 36px; height: 36px; flex: none; }
+:is(#fases, #central) .fzp, #central .fzn { max-width: none; width: auto; }
+.fzp { text-align: center; font-weight: 800; margin: 10px 0 2px; font-size: calc(14*var(--p)); color: #8a5a2a; } .fzn { position: relative; text-align: center; color: #eaffdf; font-weight: 800; font-size: calc(13.5*var(--p)); margin: 10px 0 0; }
+/* desenho da Coleção que abre a fase */
+.col-card[data-n] { cursor: pointer; }
+/* como jogar */
+.jg { position: relative; display: flex; align-items: center; gap: 12px; border-radius: 20px; background: linear-gradient(#fffaf0, #f3dfb6); box-shadow: inset 0 0 0 2px #fff, 0 4px 0 #0003; padding: 10px 14px; margin-bottom: 10px; color: #5a2f10; } .jg > i { flex: none; width: 58px; height: 54px; display: grid; place-items: center; } .jg svg, .jg img { width: 56px; height: 52px; object-fit: contain; } .jg p { margin: 0; font-weight: 700; font-size: calc(14*var(--p)); line-height: 1.3; } .jg b { display: block; font-weight: 900; font-size: calc(17*var(--p)); }
+#central .jgb { margin-bottom: 12px; }
+/* vitória em celular de tela baixa: cabe o top 3 */
+@media (max-height: 719px) {
+  #winTop { height: 72px; margin-bottom: 7px; font-size: 12.5px; } #winTop div { height: 22px; margin-bottom: 2px; }
+  #winCard .btns { flex-direction: row; } #winCard .btns button { flex: 1; padding-left: 6px; padding-right: 6px; } #winCard .win-name { display: none; } #winCard .win-stage { padding: 6px 0 10px; }
+}
