@@ -7,6 +7,8 @@ const AVISOS = {
   tempo: 3000,               // quanto o cartão do meio fica na tela (some antes se a pessoa tocar)
   abreFase: 6,               // os pop-ups de abertura começam nesta fase (quem está aprendendo não vê anúncio)
   voltouMin: 10,             // minutos longe do jogo para contar como "abriu de novo"
+  // presente de quem ficou 7 ou 30 dias sem jogar (quem mede é o servidor: etapa20.sql)
+  volta: { 7: 'moedas 300 + vidas 1 + gancho 1 + embaralhar 1', 30: 'moedas 1000 + vidas 3 + mel 20 + gancho 2 + embaralhar 2' },
   novidadeDias: 14,          // notícia mais velha que isso não vira pop-up
 };
 
@@ -109,7 +111,7 @@ const Avisos = (() => {
   function roda() { if (!premioFila.length) return; if (!G.livre() || isOpen()) { setTimeout(roda, 900); return; } const [r, t] = premioFila.shift(); G.toast(t, 2600); premio(r, null, () => setTimeout(roda, 1200)); }
 
   // ---------- pop-ups de abertura ----------
-  let fase = '', lista = [], n = 0, visto2 = new Set(), carregou = null, longe = 0;
+  let fase = '', lista = [], n = 0, visto2 = new Set(), carregou = null, longe = 0, dias = 0;
   const isOpen = () => fase !== '';
   const pop = (cor, dentro, x = 'x') => { const e = $('#avPop'); e.innerHTML = `<div class="pc ${cor}"><i class="r"></i><button class="fx" data-v="${x}" aria-label="Fechar">✕</button>${dentro}</div>`; e.hidden = false; };
   function anuncios() {
@@ -118,6 +120,18 @@ const Avisos = (() => {
     const p = Loja.vitrine(); if (p) l.push(['rx', `<h2>${p.t}</h2><u>${p.falta}</u>${im('coroa', 'big')}<p>${p.d}</p><div class="cr its">${p.chips}</div>`, 'Ver o passe', () => Loja.show(p.tela)]);
     const e = Eventos.destaque(); if (e) l.push([e.cor, `<h2>${e.t}</h2>${e.falta ? `<u>${e.falta}</u>` : ''}<div class="big">${e.img}</div><p>${e.d}</p><div class="cr its">${e.chips}</div>`, e.bt, () => Eventos.start(e.tela)]);
     return l;
+  }
+  // presente de volta: vem antes de tudo e só sai no botão
+  const temVolta = () => !!AVISOS.volta[dias];
+  function saudade() {
+    fase = 'saudade'; G.sfx('win');
+    pop(dias === 30 ? 'rx sd' : 'lr sd', `<h2>Que saudade!</h2><p>${dias === 30 ? 'Você ficou um tempão fora. Olha só:' : 'Guardamos isto para você:'}</p><div class="ce3">${im('formiga1')}${im('bau2a')}${im('formiga3')}</div><div class="cr its">${Loja.chipsDe(AVISOS.volta[dias])}</div><button class="vd" data-v="volta">Pegar presente</button>`);
+  }
+  async function pegaVolta(el) {
+    ocupado = true; el.disabled = true; let d = 0;
+    try { d = await Online.call('back_gift', { p_take: true }); } catch (e) { ocupado = false; el.disabled = false; G.toast('Precisa de internet. Tente de novo.', 2000); return; }
+    const vai = () => { ocupado = false; dias = 0; $('#avPop').hidden = true; if (G.save().level < AVISOS.abreFase) acaba(); else { fase = 'anuncios'; lista = anuncios(); n = 0; mostra(); } };
+    if (AVISOS.volta[d]) { Loja.give(Loja.parse(AVISOS.volta[d]), $('#avPop .ce3'), () => setTimeout(vai, 700)); G.sync(); } else vai();      // já pegou em outro celular
   }
   function mostra() {
     if (n >= lista.length) { fase = 'volta'; $('#avPop').hidden = true; Promise.race([carregou, new Promise(ok => setTimeout(ok, 2500))]).then(() => { if (fase === 'volta') volta(); }); return; }
@@ -148,21 +162,22 @@ const Avisos = (() => {
   // saiu para pegar uma coisa: quando a tela inicial ficar livre, mostra o que falta
   function espera() { fase = ''; $('#avPop').hidden = true; setTimeout(function ve() { if (fase) return; if (G.inGame()) { visto2.clear(); return; } if (!G.livre()) { setTimeout(ve, 500); return; } fase = 'volta'; volta(); }, 700); }
   function abrir() {
-    const s = G.save(); if (isOpen() || !s.tutorialDone || s.level < AVISOS.abreFase) return;
+    const s = G.save(); if (isOpen() || !s.tutorialDone) return; const cedo = s.level < AVISOS.abreFase; if (cedo && !(Online.on && Online.has)) return;
     fase = 'espera'; visto2.clear();
-    carregou = Online.on && Online.has ? Promise.all([Central.tick(), Social.news()]).catch(() => {}) : Promise.resolve();
+    carregou = Online.on && Online.has ? Promise.all([Online.call('back_gift', { p_take: false }).then(d => { dias = d; }).catch(() => { dias = 0; }), Central.tick(), Social.news()]).catch(() => {}) : Promise.resolve();
     const t0 = Date.now(); let pronto = !(Online.on && Online.has); carregou.then(() => { pronto = true; });
     (function tenta() {
       if (fase !== 'espera') return; if (G.inGame()) { fase = ''; return; }
       if ((!G.online() || !pronto) && Date.now() - t0 < 2500) { setTimeout(tenta, 200); return; }      // notícia e evento chegam da internet
       if (!G.livre() || document.hidden || Push.temIr()) { setTimeout(tenta, 500); return; }
+      if (temVolta()) { saudade(); return; } if (cedo) { acaba(); return; }
       fase = 'anuncios'; lista = anuncios(); n = 0; mostra();
     })();
   }
   let ocupado = false;
   async function toca(v, el) {
     if (ocupado) return; G.sfx('tap');
-    if (v === 'x') { n++; mostra(); } else if (v === 'fim') acaba();
+    if (v === 'volta') pegaVolta(el); else if (v === 'x') { n++; mostra(); } else if (v === 'fim') acaba();
     else if (v === 'jogar') { fase = ''; $('#avPop').hidden = true; visto2.clear(); G.play(); }
     else if (v === 'ir') { const f = lista[n][3]; n = lista.length; f(); espera(); }
     else {

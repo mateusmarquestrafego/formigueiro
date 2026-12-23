@@ -3181,7 +3181,7 @@
   // nada aberto por cima da tela inicial
   const hubLivre = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !Conta.isOpen() && $('#hmenu').hidden && !document.querySelector('.ad-mock');
   const hubFree = () => hubLivre() && !Avisos.isOpen() && !Push.isOpen();
-  Avisos.init({ save: () => save, refresh: refreshHud, toast, sfx, svg: boosterSvg, names: BOOSTER_NAMES, livre: hubLivre, inGame: () => screen === 'game', seco: () => !!(S && S.dry), online: () => ckOnline, play: () => playLevel(save.level),
+  Avisos.init({ save: () => save, sync: syncNow, refresh: refreshHud, toast, sfx, svg: boosterSvg, names: BOOSTER_NAMES, livre: hubLivre, inGame: () => screen === 'game', seco: () => !!(S && S.dry), online: () => ckOnline, play: () => playLevel(save.level),
     venceu: () => !!(screen === 'game' && S && S.state === 'won'), meio: () => (screen === 'game' ? Math.max(210, Math.min(L.by + L.bh / 2, innerHeight * .5)) : innerHeight * .45),
     ouro: () => save.coins - coinHold, solta: q => { coinHold = Math.max(0, coinHold - q); }, infTx: () => (Loja.isQueen() ? '' : fmtLong(Loja.infLeft())),
     checkin: () => ckCanClaim(), viuCheckin: () => { if (save.ck) { save.ck.auto = ckToday().day; persist(); } }, abreCheckin: () => openCheckin(false),

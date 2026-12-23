@@ -463,7 +463,7 @@ const Loja = (() => {
     return false;
   }
   return {
-    guarda, cofre: () => ({ m: pc().m, cheia: cheia(), img: cofImg() }), init, show, hub, refresh, leaves, infLives, noAds, isQueen, isOpen, buyLives, pagar, confirma, temMel, put, giftVideo, giftRw, giftLeft, mel: MEL, coin, parse, chips, sum, give,
+    guarda, cofre: () => ({ m: pc().m, cheia: cheia(), img: cofImg() }), init, show, hub, refresh, leaves, infLives, noAds, isQueen, isOpen, buyLives, pagar, confirma, temMel, put, giftVideo, giftRw, giftLeft, mel: MEL, coin, parse, chips, chipsDe: t => chips(real(parse(t))), sum, give,
     queenSlot: () => isQueen() && G.save().queenSlot !== false,
     infLeft: () => isQueen() ? Infinity : Math.max(0, (G.save().infUntil || 0) - G.now()),
     wallet() { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },
