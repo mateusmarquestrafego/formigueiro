@@ -55,7 +55,7 @@ const Equipe = (() => {
     lista() {
       const l = d.list || [], v = p => EQUIPE.max - p;
       return topo('Equipes') + formigas + `<div class="eqt">Jogue em equipe!</div><div class="eqm">Todo mundo ajuda, todo mundo ganha</div>${bauAntigo()}` +
-        (l.length ? `<button class="eb g gr" data-a="entra:${l[0].code}">Entrar agora</button><h4>Equipes com vaga</h4>` + l.map(e => `<div class="ecr eql">${escudo(e.c)}<p><b>${esc(e.n)}</b><small>${e.p} de ${EQUIPE.max} pessoas</small>${v(e.p) <= 3 ? `<em>${v(e.p) === 1 ? 'Última vaga!' : `Só ${v(e.p)} vagas`}</em>` : ''}</p><button class="eb g" data-a="entra:${e.code}">Entrar</button></div>`).join('')
+        (l.length ? `<button class="eb g gr" data-a="entra:${l[0].code}">Entrar agora</button><h4>Equipes com vaga</h4>` + l.map(e => `<div class="ecr eql">${escudo(e.c)}<p><b>${esc(e.n)}</b><small>${e.p} de ${EQUIPE.max} pessoas</small>${v(e.p) <= 3 ? `<em>${v(e.p) === 1 ? 'Última vaga!' : `Só ${v(e.p)} vagas`}</em>` : ''}</p><button class="eb g" data-a="entra:${e.code}">Entrar</button><button class="den" data-a="denun:${e.code}" aria-label="Denunciar">${im('bandeira')}</button></div>`).join('')
           : '<div class="ecr vzo"><b>Nenhuma equipe com vaga agora</b><small>Crie a sua e chame os amigos!</small></div>') +
         '<div class="dup"><button class="eb az" data-a="codigo">Tenho um código</button><button class="eb am" data-a="criar">Criar equipe</button></div>';
     },
@@ -68,7 +68,7 @@ const Equipe = (() => {
         ${destaque(e.last)}<div class="ecr mis"><button class="mst" data-a="missoes"><span><small>Missão da semana</small><b>${nomeM()} <i>?</i></b></span><em>${im('relogio')}${falta(resta())}</em></button><div class="epb"><i style="width:${p}%"></i><span>${mil(e.total)} / ${mil(e.target)}</span></div><div class="bas">${EQUIPE.baus.map(bau).join('')}</div>${aviso ? `<div class="avs">${aviso}</div>` : ''}</div>
         ${pr ? `<button class="eb g gr" data-a="pega">Pegar ${pr === 1 ? '1 baú' : pr + ' baús'}</button>` : ''}<h4>Quem mais ajudou</h4>
         <div class="ecr mbs">${e.rows.map((r, i) => `<button class="${r.me ? 'eu' : ''}" data-a="pessoa:${r.t}"><i>${i + 1}</i>${Visual.face(r.c, r.me ? 'me' : r.t)}<p><b>${esc(r.me ? G.save().name || 'Você' : r.n)}${r.own ? im('coroa', 'dono') : ''}</b>${!i && r.v > 0 && e.rows.length > 1 ? '<u>Carregando o time</u>' : `<small>${r.d <= 0 ? 'jogou hoje' : r.d === 1 ? 'jogou ontem' : r.d < 30 ? `dormindo há ${r.d} dias` : 'sumiu'}</small>`}</p><span><b>${mil(r.v)}${icone(d.kind)}</b>${r.v && e.total ? `<small>${Math.round(r.v / e.total * 100)}% do time</small>` : ''}</span></button>`).join('')}</div>
-        ${e.rows.length < EQUIPE.max ? `<button class="eb az gr" data-a="chama">Chamar amigos</button>` : ''}<div class="dup"><button class="eb rs" data-a="vida">${im('vida')}Pedir vida</button><button class="eb am" data-a="recados">Recados${novos() ? `<u>${novos()}</u>` : ''}</button></div><button class="sai" data-a="sair">Sair da equipe</button>`;
+        ${e.rows.length < EQUIPE.max ? `<button class="eb az gr" data-a="chama">Chamar amigos</button>` : ''}<div class="dup"><button class="eb rs" data-a="vida">${im('vida')}Pedir vida</button><button class="eb am" data-a="recados">Recados${novos() ? `<u>${novos()}</u>` : ''}</button></div><button class="sai" data-a="sair">Sair da equipe</button>${e.own ? '' : '<button class="sai" data-a="denun">Denunciar equipe</button>'}`;
     },
     recados() {
       const e = d.team, tx = m => m.k > 10 ? `A equipe abriu o ${m.k - 10}º baú!` : m.k === 5 ? 'Entrou na equipe' : m.k === 4 ? 'Preciso de uma vida' : EQUIPE.frases[m.k];
@@ -126,7 +126,7 @@ const Equipe = (() => {
   const ACT = {
     volta() { if (['criar', 'recados', 'missoes'].includes(tela)) { tela = 'time'; paint(true); } else { close(); G.refresh(); } },
     tenta() { d = null; paint(); load(true); }, missoes() { tela = 'missoes'; paint(true); }, recados() { tela = 'recados'; paint(true); load(true); },
-    entra: c => entrar(c),
+    entra: c => entrar(c), denun(c) { const e = c ? d.list.find(x => x.code === c) : d.team; Central.denuncia(e.n, null, e.code); },
     codigo() {
       const i = document.createElement('input'); i.className = 'nm-in'; i.maxLength = 6; i.placeholder = 'Código da equipe'; i.autocomplete = 'off'; i.setAttribute('autocapitalize', 'characters');
       G.showModal({ title: 'Código da equipe', extra: i, cls: 'top', text: '', buttons: [{ label: 'Entrar', onClick: () => { const c = i.value.trim(); if (c.length !== 6) { G.sfx('err'); i.focus(); return; } G.hideModal(); entrar(c); } }, { label: 'Voltar', cls: 'ghost', onClick: G.hideModal }] });

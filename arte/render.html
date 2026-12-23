@@ -3,7 +3,7 @@
 <style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
 <script>
 const q = new URLSearchParams(location.search), cv = document.getElementById('c');
-const ITEM = { bau: 0, moeda: 1, pilha: 2, coracao: 3, coroa: 4, semads: 5, trofeu: 6, mel: 7, pote: 8, video: 9, relogio: 10, veloz: 11, bolsa: 12, picareta: 13, trevo: 14, cofrinho: 15, escudo: 16, formiga: 17, comida: 18, cogumelo: 19, ovos: 20, energia: 21, geleia: 22 }[q.get('i') || 'bau'], V = +(q.get('v') || 0), OPEN = +(q.get('open') || 0);
+const ITEM = { bau: 0, moeda: 1, pilha: 2, coracao: 3, coroa: 4, semads: 5, trofeu: 6, mel: 7, pote: 8, video: 9, relogio: 10, veloz: 11, bolsa: 12, picareta: 13, trevo: 14, cofrinho: 15, escudo: 16, formiga: 17, comida: 18, cogumelo: 19, ovos: 20, energia: 21, geleia: 22, joaninha: 23, lampada: 24, alerta: 25, balao: 26, bandeira: 27, carta: 28, megafone: 29, cupom: 30 }[q.get('i') || 'bau'], V = +(q.get('v') || 0), OPEN = +(q.get('open') || 0);
 cv.width = innerWidth; cv.height = innerHeight;
 const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
 const FS = `
@@ -271,6 +271,56 @@ vec2 escudo(vec3 p){
   r=U(r,vec2(length(vec2(d,p.z-.06))-.115,3.));
   vec3 q=vec3(abs(p.x)-.80,p.y-.74,p.z-.12);r=U(r,vec2(length(q)-.13,3.));
   vec3 h=p-vec3(0.,-.02,.34);vec2 c=cabeca(h/.84);c.x*=.84;return U(r,c);}
+// ---- ajuda e denúncia
+vec2 joaninha(vec3 p){
+  vec3 b=p-vec3(0.,.06,-.12);float d=el(b,vec3(.98,.84,.80)),ax=abs(p.x);float m=20.;
+  if(ax<.030&&p.y>-.2)m=21.;
+  if(length(vec3(ax,p.yz)-vec3(.46,.50,.42))<.205||length(vec3(ax,p.yz)-vec3(.86,.12,.20))<.20||length(vec3(ax,p.yz)-vec3(.42,.86,-.22))<.20)m=21.;
+  vec2 r=vec2(d,m);vec3 q=vec3(ax,p.yz);
+  r=U(r,vec2(el(p-vec3(0.,-.22,.60),vec3(.56,.46,.40)),21.));
+  r=U(r,vec2(min(cp(q,vec3(.18,.10,.72),vec3(.30,.44,.86),.042),length(q-vec3(.32,.50,.88))-.095),21.));
+  r=U(r,vec2(el(q-vec3(.22,-.16,.90),vec3(.175,.205,.13)),22.));
+  r=U(r,vec2(el(q-vec3(.20,-.18,.995),vec3(.095,.125,.065)),21.));
+  r=U(r,vec2(length(vec3(ax-.20,p.y+.13,p.z-1.055)+vec3(p.x>0.?.03:-.03,0.,0.))-.036,22.));
+  float L=1e3;for(int i=0;i<3;i++){float f=float(i);L=min(L,cp(q,vec3(.62,-.42,.34-f*.36),vec3(1.02,-.74,.46-f*.42),.075));}
+  return U(r,vec2(L,21.));}
+vec2 lampada(vec3 p){
+  float g=smin(length(p-vec3(0.,.24,0.))-.66,cp(p,vec3(0.,-.1,0.),vec3(0.,-.42,0.),.33),.22),ax=abs(p.x);vec2 r=vec2(g,29.);vec3 q=vec3(ax,p.yz);
+  float c=max(length(p.xz)-.335-.030*sin(p.y*42.),abs(p.y+.66)-.17)-.02;r=U(r,vec2(c*.7,2.));
+  r=U(r,vec2(el(p-vec3(0.,-.88,0.),vec3(.22,.12,.22)),21.));
+  r=U(r,vec2(el(q-vec3(.21,.24,.60),vec3(.092,.135,.07)),21.));r=U(r,vec2(length(q-vec3(.185,.29,.665))-.034,22.));
+  vec2 b=vec2(p.x,p.y-.06);float a=b.y<0.?abs(length(b)-.12):length(vec2(ax-.12,b.y));r=U(r,vec2(max(max(a-.026,abs(g)-.026),-p.z)*.8,21.));
+  float R=1e3;for(int i=0;i<5;i++){float t=(float(i)-2.)*.66;vec3 k=vec3(sin(t),cos(t),0.);R=min(R,cp(p-vec3(0.,.24,0.),k*.84,k*1.02,.062));}
+  return U(r,vec2(R,3.));}
+float tri(vec2 p,float r){float k=1.7320508;p.x=abs(p.x)-r;p.y=p.y+r/k;if(p.x+k*p.y>0.)p=vec2(p.x-k*p.y,-k*p.x-p.y)*.5;p.x-=clamp(p.x,-2.*r,0.);return -length(p)*sign(p.y);}
+vec2 alerta(vec3 p){
+  float d=tri(p.xy+vec2(0.,.18),.74)-.24;vec2 w=vec2(d+.10,abs(p.z)-.13);vec2 r=vec2(min(max(w.x,w.y),0.)+length(max(w,0.))-.10,20.);
+  r=U(r,vec2(length(vec2(d+.03,p.z-.10))-.085,22.));
+  r=U(r,vec2(min(cp(p,vec3(0.,.26,.22),vec3(0.,-.14,.22),.125),length(p-vec3(0.,-.46,.22))-.135),21.));return r;}
+vec2 balao(vec3 p){
+  vec3 q=p-vec3(0.,.12,0.);vec2 c=abs(q.xy)-vec2(.52,.26);float d=length(max(c,0.))+min(max(c.x,c.y),0.)-.42;
+  d=smin(d,length(max(vec2(abs(p.x+.52-(p.y+.62)*.35)-.10-(p.y+.92)*.28,abs(p.y+.66)-.26),0.))-.03,.08);
+  vec2 w=vec2(d+.16,abs(p.z)-.12);vec2 r=vec2((min(max(w.x,w.y),0.)+length(max(w,0.))-.16)*.85,20.);
+  float o=1e3;for(int i=-1;i<2;i++)o=min(o,length(p-vec3(float(i)*.40,.12,.26))-.135);return U(r,vec2(o,22.));}
+vec2 bandeira(vec3 p){
+  vec2 r=vec2(cp(p,vec3(-.62,-1.,0.),vec3(-.62,.88,0.),.075),3.);r=U(r,vec2(length(p-vec3(-.62,.96,0.))-.135,3.));
+  float z=p.z-.13*sin(p.x*4.4+1.6)*smoothstep(-.6,.1,p.x);vec3 c=vec3(abs(vec2(p.x-.14,p.y-.36-.05*sin(p.x*4.4)))-vec2(.70,.40),abs(z)-.03);
+  return U(r,vec2((length(max(c,0.))+min(max(c.x,max(c.y,c.z)),0.)-.07)*.7,20.));}
+float bx(vec3 p,vec3 b,float r){vec3 c=abs(p)-b+r;return length(max(c,0.))+min(max(c.x,max(c.y,c.z)),0.)-r;}
+vec2 carta(vec3 p){
+  p.xy=rot(-.10)*p.xy;float d=bx(p,vec3(1.,.70,.15),.12),ax=abs(p.x);vec2 r=vec2(d,27.);
+  float v=.10-(.74-ax*.74);float ln=min(cp(vec3(ax,p.yz),vec3(0.,-.12,.15),vec3(.90,.58,.13),.040),cp(vec3(ax,p.yz),vec3(.30,.10,.15),vec3(.90,-.58,.13),.030));
+  r=U(r,vec2(ln,3.));vec2 h=vec2(ax,p.y+.06);h.y-=h.x*.55;r=U(r,vec2((length(vec3(h.x,h.y*1.05,(p.z-.17)*1.5))-.27)*.6,20.));return r;}
+vec2 megafone(vec3 p){
+  p.xy=rot(-.30)*p.xy;p.xz=rot(.55)*p.xz;float x=p.x,l=length(p.yz);
+  float R=mix(.20,.80,pow(clamp((x+.45)/1.25,0.,1.),1.35));float d=max(l-R,max(-x-.45,x-.80));d=max(d,-(max(l-R+.09,.02-x)));vec2 r=vec2(d*.62,20.);
+  r=U(r,vec2(length(vec2(l-.80,x-.80))-.085,3.));
+  r=U(r,vec2(bx(vec3(x+.68,p.yz),vec3(.26,.30,.30),.14),22.));r=U(r,vec2(bx(vec3(x+.98,p.yz),vec3(.10,.20,.20),.08),3.));
+  r=U(r,vec2(cp(p,vec3(-.42,-.25,0.),vec3(-.32,-.80,0.),.12),21.));r=U(r,vec2(length(p-vec3(.42,0.,0.))-.17,3.));return r;}
+vec2 cupom(vec3 p){
+  p.xy=rot(.20)*p.xy;float d=bx(p,vec3(1.08,.62,.12),.09);d=smax(d,-(length(vec2(abs(p.x)-1.08,p.y))-.21),.05);
+  float k=mod(p.y+.13,.26)-.13;d=max(d,-(length(vec3(p.x-.46,k,(p.z-.13)*1.))-.055));vec2 r=vec2(d*.8,20.);
+  vec2 q=p.xy-vec2(-.24,.0);float a=atan(q.x,q.y),s=length(q)-.30-.075*cos(a*5.);r=U(r,vec2(max(s,abs(p.z-.13)-.045)*.6-.012,3.));return r;}
 vec2 formiga(vec3 p){
   vec3 h=p-vec3(0.,.34,.10);h.xy=rot(V==1?.10:V==2?-.10:0.)*h.xy;vec2 r=cabeca(h/1.06);r.x*=1.06;
   r=U(r,vec2(el(p-vec3(0.,-.46,-.05),vec3(.36,.34,.32)),20.));
@@ -331,6 +381,22 @@ vec2 map(vec3 p){
   return cofrinho(p);
 #elif ITEM==16
   return escudo(p);
+#elif ITEM==23
+  return joaninha(p);
+#elif ITEM==24
+  return lampada(p);
+#elif ITEM==25
+  return alerta(p);
+#elif ITEM==26
+  return balao(p);
+#elif ITEM==27
+  return bandeira(p);
+#elif ITEM==28
+  return carta(p);
+#elif ITEM==29
+  return megafone(p);
+#elif ITEM==30
+  return cupom(p);
 #elif ITEM==17
   return formiga(p);
 #endif
@@ -382,6 +448,12 @@ void pal(out vec3 w1,out vec3 w2,out vec3 me,out vec3 lo,out vec3 je){
 #define FC vec3(.20,.70,.28)
 #elif ITEM==17 && V==3
 #define FC vec3(1.,.66,.06)
+#elif ITEM==25
+#define FC vec3(1.,.50,.05)
+#elif ITEM==30
+#define FC vec3(.18,.72,.30)
+#elif ITEM==26
+#define FC vec3(.12,.50,.98)
 #elif ITEM==15
 #define FC vec3(.86,.24,.10)
 #else
@@ -411,6 +483,22 @@ vec4 shade(vec2 uv){
   ro=vec3(.3,1.0,6.6);ta=vec3(0.,.42,0.);zoom=3.65;
 #elif ITEM==16
   ro=vec3(-.7,.6,6.);ta=vec3(0.,-.10,0.);zoom=4.15;
+#elif ITEM==23
+  ro=vec3(.9,2.1,6.);ta=vec3(0.,.04,0.);zoom=4.5;
+#elif ITEM==24
+  ro=vec3(-.5,.6,6.);ta=vec3(0.,.14,0.);zoom=4.6;
+#elif ITEM==25
+  ro=vec3(-.8,.6,6.);ta=vec3(0.,.12,0.);zoom=4.7;
+#elif ITEM==26
+  ro=vec3(-.8,.6,6.);ta=vec3(0.,-.06,0.);zoom=5.0;
+#elif ITEM==27
+  ro=vec3(-.6,.5,6.);ta=vec3(.10,0.,0.);zoom=4.9;
+#elif ITEM==28
+  ro=vec3(-.8,.9,6.);ta=vec3(0.,0.,0.);zoom=4.9;
+#elif ITEM==29
+  ro=vec3(.5,.6,6.);ta=vec3(-.05,.02,0.);zoom=4.5;
+#elif ITEM==30
+  ro=vec3(-.8,.7,6.);ta=vec3(0.);zoom=4.6;
 #elif ITEM==17
   ro=vec3(.2,.8,6.);ta=vec3(0.,.16,0.);zoom=4.0;
 #elif ITEM==0

@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = '119';
+      var V = window.FMG_V = '120';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -20,16 +20,17 @@
     })();
   </script>
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=119">
-  <link rel="stylesheet" href="loja.css?v=119">
-  <link rel="stylesheet" href="social.css?v=119">
-  <link rel="stylesheet" href="eventos.css?v=119">
-  <link rel="stylesheet" href="hoje.css?v=119">
-  <link rel="stylesheet" href="x1.css?v=119">
-  <link rel="stylesheet" href="visual.css?v=119">
-  <link rel="stylesheet" href="melhora.css?v=119">
-  <link rel="stylesheet" href="salas.css?v=119">
-  <link rel="stylesheet" href="equipe.css?v=119">
+  <link rel="stylesheet" href="style.css?v=120">
+  <link rel="stylesheet" href="loja.css?v=120">
+  <link rel="stylesheet" href="social.css?v=120">
+  <link rel="stylesheet" href="eventos.css?v=120">
+  <link rel="stylesheet" href="hoje.css?v=120">
+  <link rel="stylesheet" href="x1.css?v=120">
+  <link rel="stylesheet" href="visual.css?v=120">
+  <link rel="stylesheet" href="melhora.css?v=120">
+  <link rel="stylesheet" href="salas.css?v=120">
+  <link rel="stylesheet" href="equipe.css?v=120">
+  <link rel="stylesheet" href="central.css?v=120">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -58,6 +59,8 @@
       <button class="hb rainha" id="btnPasse"><span class="ic"><img src="arte/coroa.webp" alt=""><i class="dot" hidden></i></span><b>Passe</b><em class="falta"></em></button>
       <button class="hb" id="btnAgenda"><span class="ic"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cA" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3dcb4"/></linearGradient><linearGradient id="cB" x2="0" y2="1"><stop stop-color="#ff8068"/><stop offset="1" stop-color="#d93a3f"/></linearGradient><linearGradient id="cC" x2="0" y2="1"><stop stop-color="#ffe36b"/><stop offset="1" stop-color="#f59a12"/></linearGradient></defs><rect x="6" y="13" width="52" height="47" rx="11" fill="#8a2c22"/><rect x="6" y="10" width="52" height="46" rx="11" fill="url(#cA)"/><path d="M6 25v-4a11 11 0 0 1 11-11h30a11 11 0 0 1 11 11v4z" fill="url(#cB)"/><path d="M12 15q3-3 8-3h24q5 0 8 3" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.500" stroke-linecap="round"/><g fill="#fff2d2" stroke="#8a2c22" stroke-width="2"><rect x="17" y="4" width="7" height="13" rx="3.500"/><rect x="40" y="4" width="7" height="13" rx="3.500"/></g><path d="M32 28l4 8.200 9 1.300-6.500 6.300 1.500 9L32 48.500l-8 4.300 1.500-9L19 37.500l9-1.300z" fill="url(#cC)" stroke="#b5650a" stroke-width="2" stroke-linejoin="round"/></svg><i class="dot" hidden></i></span><b>Eventos</b></button>
     </div>
+    <button id="btnNews" aria-label="Notícias" hidden><img src="arte/megafone.webp" alt=""><i class="dot" hidden></i><span class="fx"><span class="tr"></span></span></button>
+    <button id="btnCorreio" aria-label="Correio"><img src="arte/carta.webp" alt=""><i class="dot" hidden></i></button>
     <div id="hubInfo"><span id="hubDiff" class="diff"></span><span id="hubX2" hidden><i class="coin"></i> Ouro em dobro</span></div>
     <div id="hubStreak" class="stk hub" hidden></div>
     <button id="btnPlay"><span id="btnPlayTxt">Fase 1</span></button>
@@ -85,6 +88,7 @@
   <!-- ranking, amigos, perfil e conquistas: montados por social.js -->
   <section id="rank" class="lj" hidden></section>
   <div id="equipe" class="lj" hidden></div>
+  <div id="central" class="lj" hidden></div>
   <div id="pontos" class="lj" hidden></div>
   <div id="amigos" class="lj" hidden></div>
   <div id="convite" class="lj" hidden></div>
@@ -257,26 +261,27 @@
     <div class="card"><h2></h2><div class="extra"></div><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=119"></script>
-  <script src="art.js?v=119"></script>
-  <script src="artgen.js?v=119"></script>
-  <script src="levels.js?v=119"></script>
-  <script src="fases.js?v=119"></script>
-  <script src="dia.js?v=119"></script>
-  <script src="x1mapas.js?v=119"></script>
-  <script src="ads.js?v=119"></script>
-  <script src="colony.js?v=119"></script>
-  <script src="online.js?v=119"></script>
-  <script src="conta.js?v=119"></script>
-  <script src="loja.js?v=119"></script>
-  <script src="visual.js?v=119"></script>
-  <script src="melhora.js?v=119"></script>
-  <script src="salas.js?v=119"></script>
-  <script src="equipe.js?v=119"></script>
-  <script src="social.js?v=119"></script>
-  <script src="eventos.js?v=119"></script>
-  <script src="hoje.js?v=119"></script>
-  <script src="x1.js?v=119"></script>
-  <script src="game.js?v=119"></script>
+  <script src="audio.js?v=120"></script>
+  <script src="art.js?v=120"></script>
+  <script src="artgen.js?v=120"></script>
+  <script src="levels.js?v=120"></script>
+  <script src="fases.js?v=120"></script>
+  <script src="dia.js?v=120"></script>
+  <script src="x1mapas.js?v=120"></script>
+  <script src="ads.js?v=120"></script>
+  <script src="colony.js?v=120"></script>
+  <script src="online.js?v=120"></script>
+  <script src="conta.js?v=120"></script>
+  <script src="loja.js?v=120"></script>
+  <script src="visual.js?v=120"></script>
+  <script src="melhora.js?v=120"></script>
+  <script src="salas.js?v=120"></script>
+  <script src="equipe.js?v=120"></script>
+  <script src="central.js?v=120"></script>
+  <script src="social.js?v=120"></script>
+  <script src="eventos.js?v=120"></script>
+  <script src="hoje.js?v=120"></script>
+  <script src="x1.js?v=120"></script>
+  <script src="game.js?v=120"></script>
 </body>
 </html>

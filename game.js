@@ -1999,7 +1999,7 @@
   function setGameUi(on) {
     $('#hud').hidden = !on; $('#boosters').hidden = !on;
     $('#hub').hidden = on; $('#tabbar').hidden = on; $('#hmenu').hidden = true;
-    if (on) { Social.closeAll(); Equipe.close(); Eventos.closeAll(); X1.closeAll(); $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
+    if (on) { Social.closeAll(); Equipe.close(); Central.close(); Eventos.closeAll(); X1.closeAll(); $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
     if (!on) $('#hook').hidden = true;
     $('#winCard').hidden = true;
   }
@@ -2020,7 +2020,7 @@
         setTimeout(() => b.classList.remove('bump'), 700);
         confettiBurst(70);
         setTimeout(() => { if (screen === 'hub') floatPlus($('#btnFormigueiro'), '🐜 +1'); }, 900);
-        setTimeout(() => { if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Eventos.isOpen()) Loja.hub(true); }, 1500);
+        setTimeout(() => { if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Eventos.isOpen()) Loja.hub(true); }, 1500);
         setTimeout(maybeAskGoogle, 2600); setTimeout(X1.liberou, 2200);
       }
     });
@@ -2051,6 +2051,7 @@
       title: 'Ajustes', text: '', extra: volumePanel(),
       buttons: [
         ...(Online.on ? [{ label: Online.logged ? 'Minha conta' : 'Criar conta ou entrar', cls: 'conta', onClick: () => { hideModal(); if (Online.logged) { renderProf(); $('#prof').hidden = false; } else Conta.open(); } }] : []),
+        ...(Online.on ? [{ label: 'Resgatar cupom', cls: 'ghost', onClick: () => { hideModal(); Central.show('cupom'); } }, { label: 'Ajuda', cls: 'ghost', onClick: () => { hideModal(); Central.show('ajuda'); } }] : []),
         { label: 'Fechar', onClick: hideModal },
       ],
     });
@@ -2087,7 +2088,7 @@
     const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const W = rows[0].length, H = rows.length;
     // com a barra da sequência acima do botão, a plaquinha sobe para não ficar por baixo dela
-    const top = Math.round($('.hub-row').getBoundingClientRect().bottom) + 30, bottom = CH - ((save.streak || 0) >= 1 ? 280 : 222);
+    const top = $('#btnNews').hidden ? Math.round($('.hub-row').getBoundingClientRect().bottom) + 30 : Math.round($('#btnNews').getBoundingClientRect().bottom) + 24, bottom = CH - ((save.streak || 0) >= 1 ? 280 : 222);
     // moldura sempre quadrada, do mesmo tamanho em toda fase; o desenho fica no meio
     const w = Math.round(Math.max(120, Math.min(CW - 72, 330, bottom - top))), h = w, pad = 12;
     const cs = Math.max(2, Math.min(14, Math.floor(Math.min((w - pad * 2) / W, (h - pad * 2) / H) * DPR) / DPR));
@@ -2405,7 +2406,7 @@
   // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
   function maybeAutoCheckin() {
     if (screen !== 'hub' || !ckCanClaim() || !save.tutorialDone) return;
-    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || document.querySelector('.ad-mock')) return;
+    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || document.querySelector('.ad-mock')) return;
     openCheckin(true);
   }
   $('#btnCheckin').addEventListener('click', () => openCheckin(false));
@@ -2722,7 +2723,7 @@
       save.rev = r.rev;
       for (const k in day) save.dt[k] = Math.max(0, (save.dt[k] || 0) - day[k]);
       persist(); await sendRecords();
-      try { await Eventos.after(await Social.flush()); if (!Equipe.isOpen()) Equipe.tick(); } catch (e) { /* os pontos ficam na fila para a próxima vez */ }
+      try { await Eventos.after(await Social.flush()); if (!Equipe.isOpen()) Equipe.tick(); Central.tick(); } catch (e) { /* os pontos ficam na fila para a próxima vez */ }
       syncing = false; return true;
     } catch (e) {
       syncing = false;
@@ -2782,7 +2783,7 @@
   // convite: na fase 11 e depois a cada 15 fases; nunca por cima de outra janela
   function maybeAskGoogle() {
     if (!Online.on || Online.logged || save.level < 11 || save.level < (save.noGoogle || 0)) return;
-    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
+    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
     save.noGoogle = save.level + 15; persist(); Conta.open();
   }
   // ---- perfil ----
@@ -2801,10 +2802,10 @@
   $('#pfEdit').addEventListener('click', () => { sfx('tap'); askName(() => { renderProf(); syncSoon(); }); });
   $('#pfIn').addEventListener('click', () => { sfx('tap'); Conta.open(); });
   $('#pfOut').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Sair da conta?', text: 'O progresso continua neste celular e guardado na conta.', buttons: [
-    { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Equipe.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
+    { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Equipe.reset(); Central.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
   $('#pfDel').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Apagar meus dados?', text: 'Apaga do servidor sua conta, seu progresso guardado e seus recordes. Não dá para desfazer. O jogo neste celular continua.', buttons: [
-    { label: 'Apagar para sempre', cls: 'danger', onClick: async () => { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Equipe.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } } },
+    { label: 'Apagar para sempre', cls: 'danger', onClick: async () => { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Equipe.reset(); Central.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } } },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
   // ---- melhores tempos da fase (na vitória) ----
   let topId = 0;
@@ -3114,7 +3115,7 @@
       (save.lives < MAX_LIVES && save.livesAt ? `<span class="lt">${fmtTime(save.livesAt - Date.now())}</span>` : '');
     $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml; $('#hubMel').innerHTML = Loja.img('mel') + curto(save.mel || 0);
     document.querySelectorAll('.lj [data-m] b').forEach(b => { b.textContent = (save.mel || 0).toLocaleString('pt-BR'); });
-    $('#btnHoje .dot').hidden = !Hoje.dot();
+    $('#btnHoje .dot').hidden = !Hoje.dot(); $('#btnCorreio .dot').hidden = !Central.novas(); $('#btnCorreio').hidden = !Online.on;
     if ($('#hubLives').innerHTML !== livesHtml) $('#hubLives').innerHTML = livesHtml;
     X1.botao();
     $('#btnPlayTxt').textContent = meio ? 'Continuar' : 'Fase ' + save.level;
@@ -3189,7 +3190,7 @@
     svg: boosterSvg, names: BOOSTER_NAMES, now: colNow, today: ckToday, online: () => ckOnline, needOnline: ckNeedOnline, sync: () => {}, 
     note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
   // nada aberto por cima da tela inicial
-  const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
+  const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
   Salas.init({ save: () => save, persist, now: colNow, hold: () => coinHold, refresh: refreshHud, sync: syncTime, needOnline: ckNeedOnline, ad, soon: syncSoon, sfx, toast, sparks, floatPlus, confetti: confettiBurst, showModal, hideModal, names: BOOSTER_NAMES, give: giveReward, poderes: () => Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]), loja: () => setTab('shop') });
   Melhora.init({ save: () => save, persist, sfx, sparks, soon: syncSoon, voltou: () => { Salas.paint(); refreshHud(); } });
   Visual.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, sparks, soon: syncSoon, showModal, hideModal });
@@ -3200,6 +3201,7 @@
   Eventos.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, showModal, hideModal, free: hubFree, ad, playDay,
     play: () => playLevel(save.level), hubNow: showHubNow, sync: syncNow, soon: syncSoon, clock: fmtClock, copy: t => navigator.clipboard.writeText(t) });
   Equipe.init({ save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, free: hubFree, confetti: confettiBurst, sync: syncNow, maxLives: MAX_LIVES, lives: () => { tickLives(); return save.lives; }, copy: t => navigator.clipboard.writeText(t) });
+  Central.init({ save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, confetti: confettiBurst, versao: () => String(window.FMG_V || ''), relayout: () => { hub.cv = null; } });
   Hoje.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, sync: syncSoon,
     play: () => playLevel(save.level), checkin: () => openCheckin(false), note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
   Conta.init({ save: () => save, sfx, toast, google: googleIn, claim: claimCode, entered: afterLogin, sync: syncNow, changed: () => { if (!$('#prof').hidden) renderProf(); if (!$('#perfil').hidden) Social.repaint(); } });
@@ -3256,7 +3258,7 @@
   bootOnline();
   readChallengeLink();
   Social.boot(); Eventos.boot(); Equipe.lerConvite(); X1.boot();
-  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
+  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
   requestAnimationFrame(frame);
 
   // para testes no console
