@@ -1707,6 +1707,7 @@
   }
 
   function draw() {
+    if (!cvs.width || !cvs.height) return;      // app abrindo escondido: tela ainda sem tamanho; desenha quando ela aparecer
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (!woodCv || woodCv.width !== cvs.width || woodCv.height !== cvs.height) buildWood();
     ctx.drawImage(woodCv, 0, 0, CW, CH);
