@@ -27,6 +27,11 @@ const LOJA = {
   folhas: { vitoria: 10, muitoDificil: 20, missao: 15, checkin: 20, desafio: 30, bauDia: 40 },     // desafio: só no próprio dia
   // folhas que cada nível pede: os primeiros são rápidos e vai apertando (15, 25, 40, 45, 50, 55, 60... até 300 no 50; soma 8.175)
   nivelFolhas: n => n < 4 ? [15, 25, 40][n - 1] : Math.round((40 + (n - 3) * 5.5) / 5) * 5,
+  // prêmios que só saem no passe daquele mês (ano-mês), ALÉM do prêmio normal do nível. 'nível:trilha' (0 grátis, 1 Premium, 2 Rainha). Não repetir mês antigo!
+  // mês que não estiver aqui usa o passe comum
+  passeMes: {
+    '2027-1': { tema: 'Animais', cor: ['#a9dc6a', '#4f9a3a', '#22561f'], borda: '#1f4a18', itens: { '1:1': 'a.raposa', '1:2': 'a.leao', '25:0': 't.fera', '25:1': 'f.patas', '25:2': 't.reidaselva', '50:2': 'f.juba' } },
+  },
   passeExtra: { cada: 300, premio: 'moedas 100' },         // terminou o passe: a cada tantas folhas, um baú extra
   pularNivel: 40,                                          // mel para subir 1 nível do passe
   rainhaDia: 'gancho 1',                           // todo dia, para quem é Rainha
@@ -114,19 +119,20 @@ const Loja = (() => {
     }
     return r;
   }
-  const sum = l => l.reduce((a, r) => ({ coins: a.coins + r.coins, b: a.b.concat(r.b), inf: a.inf + r.inf, mel: a.mel + (r.mel || 0) }), { coins: 0, b: [], inf: 0, mel: 0 });
+  const sum = l => l.reduce((a, r) => ({ coins: a.coins + r.coins, b: a.b.concat(r.b), inf: a.inf + r.inf, mel: a.mel + (r.mel || 0), v: a.v.concat(r.v || []) }), { coins: 0, b: [], inf: 0, mel: 0, v: [] });
   // quem já é Rainha tem vida infinita: as horas viram moedas
   const real = r => (isQueen() && r.inf ? { ...r, coins: r.coins + r.inf * LOJA.vidaViraMoedas, inf: 0 } : r);
   const count = b => b.reduce((o, k) => (o[k] = (o[k] || 0) + 1, o), {});
   const it = (ic, q) => `<span class="it">${ic}<b>${q}</b></span>`;
   function chips(r) {
     const c = count(r.b);
-    return (r.mel ? it(MEL, mil(r.mel)) : '') + (r.coins ? it(coin, mil(r.coins)) : '') + (r.inf ? it(INF(), r.inf + 'h') : '') + Object.keys(c).map(k => it(G.svg(k), '×' + c[k])).join('');
+    return (r.v || []).map(Visual.mini).join('') + (r.mel ? it(MEL, mil(r.mel)) : '') + (r.coins ? it(coin, mil(r.coins)) : '') + (r.inf ? it(INF(), r.inf + 'h') : '') + Object.keys(c).map(k => it(G.svg(k), '×' + c[k])).join('');
   }
   function put(r) {     // só guarda no progresso
     const s = G.save();
     r.b.forEach(k => s.boosters[k]++);
     if (r.mel) s.mel = (s.mel || 0) + r.mel;
+    if (r.v && r.v.length) Visual.dar(r.v);
     if (r.inf) s.infUntil = Math.max(G.now(), s.infUntil || 0) + r.inf * 3600e3;
   }
   function give(r, el, done) {
@@ -166,9 +172,13 @@ const Loja = (() => {
   const sobra = p => Math.max(0, p.pts - SOMA[MAX]);
   const extras = p => Math.max(0, Math.floor(sobra(p) / LOJA.passeExtra.cada) - (p.ex || 0));
   const has = (p, t) => t === 0 || (t === 1 ? p.prem || p.queen : p.queen);
+  const doMes = p => LOJA.passeMes[p.m] || null, exc = (p, n, t) => (doMes(p) || { itens: {} }).itens[n + ':' + t];
+  const rwOf = (p, n, t) => ({ ...parse(LOJA.passe[n - 1][t]), v: exc(p, n, t) ? [exc(p, n, t)] : [] });
+  const excDe = (p, ts) => Object.entries((doMes(p) || { itens: {} }).itens).filter(([k]) => ts.includes(+k.split(':')[1])).map(x => x[1]);
+  const mesNome = p => MES[p.m.split('-')[1] - 1];
   function pending(p) {
     const out = [], lv = lvOf(p);
-    for (let n = 1; n <= lv; n++) for (let t = 0; t < 3; t++) if (has(p, t) && !p.got[TR[t]].includes(n)) out.push({ n, t, rw: parse(LOJA.passe[n - 1][t]) });
+    for (let n = 1; n <= lv; n++) for (let t = 0; t < 3; t++) if (has(p, t) && !p.got[TR[t]].includes(n)) out.push({ n, t, rw: rwOf(p, n, t) });
     return out;
   }
   function leaves(q) {
@@ -193,7 +203,7 @@ const Loja = (() => {
   // ---------- compras ----------
   const PROD = {
     pacote: { t: LOJA.packs.pacote.nome, rw: () => parse(LOJA.packs.pacote.tem), ok: () => !G.save().starter, go: () => { G.save().starter = true; } },
-    semads: { t: 'Sem anúncios', tx: 'Tira para sempre os anúncios que aparecem sozinhos. Os vídepara sempre, só se você quiser.', ok: () => !G.save().noAds, go: () => { G.save().noAds = true; } },
+    semads: { t: 'Sem anúncios', tx: 'Tira para sempre os anúncios que aparecem sozinhos. Os vídeos que dão prêmio continuam, só se você quiser.', ok: () => !G.save().noAds, go: () => { G.save().noAds = true; } },
     premium: { t: 'Passe Premium', passe: true, ok: () => !pass().prem && !isQueen(), go: () => { pass().prem = true; } },
     rainha: { t: 'Passe Rainha', passe: true, ok: () => !isQueen(), go: () => { const p = pass(); p.queen = true; } },
   };
@@ -209,6 +219,8 @@ const Loja = (() => {
     if (p.passe && !(await G.needOnline())) return;
     const box = document.createElement('div'); box.className = 'lj-mini';
     if (p.rw) box.innerHTML = `<div class="its">${chips(real(p.rw()))}</div>`;
+    const ex = p.passe ? excDe(pass(), id === 'premium' ? [1] : id === 'subir' ? [2] : [1, 2]) : [];
+    if (ex.length) box.innerHTML = `<div class="vex"><b>Só em ${mesNome(pass())}</b><div class="its">${ex.map(Visual.mini).join('')}</div></div>`;
     G.showModal({ title: p.t, extra: box, cls: 'top',
       text: (p.tx ? p.tx + ' ' : '') + (p.passe ? `${faltaTx()}: vale até ${fim()}. Os prêmios dos níveis que você já passou entram na hora. Não renova sozinho. ` : '') + 'TESTE: nada será cobrado.',
       buttons: [
@@ -295,17 +307,25 @@ const Loja = (() => {
       const fimP = lv >= MAX, EX = LOJA.passeExtra.cada, nx = extras(p), inx = sobra(p) - (p.ex || 0) * EX;
       const cell = (l, t) => {
         const got = p.got[TR[t]].includes(l), own = has(p, t), can = own && l <= lv && !got;
+        const ex = exc(p, l, t), R0 = real(parse(LOJA.passe[l - 1][t]));
+        if (ex) return `<button class="ce ex${['', ' pm', ' ra'][t]}${got ? ' got' : ''}${can ? ' can' : ''}" data-a="cel:${l}:${t}"><u>Só em ${MES[p.m.split('-')[1] - 1]}</u>${Visual.mini(ex)}${l === MAX ? '<small>+ baú</small>' : `<small>+ ${chips(R0)}</small>`}${got ? '<em>✓</em>' : own ? '' : LOCK}</button>`;
         const big = l === MAX && !got ? im(['bau0', 'bau2', 'bau3'][t], 'ch') : '';
         return `<button class="ce${['', ' pm', ' ra'][t]}${got ? ' got' : ''}${can ? ' can' : ''}" data-a="cel:${l}:${t}">${big || (r => (r.coins ? 1 : 0) + (r.mel ? 1 : 0) + (r.b.length ? 1 : 0) > 1 ? '<span class="dup">' + chips(r) + '</span>' : chips(r))(real(parse(LOJA.passe[l - 1][t])))}${got ? '<em>✓</em>' : own ? '' : LOCK}</button>`;
       };
+      const me = doMes(p), vit = (t, ks, tt, a) => `<button class="${['g0', 'p0x', 'q0'][t]}"${has(p, t) || !t ? ' disabled' : ` data-a="${a}"`}>${ks}<b>${tt}</b><small>${['Grátis', 'Passe Premium', 'Passe Rainha'][t]}</small></button>`;
+      let vitrine = '';
+      if (me) {
+        const d = t => excDe(p, [t]), par = l => Visual.par(l), q1 = d(1), q2 = d(2), q0 = d(0);
+        vitrine = `<div class="vit"><b>Só neste mês. Depois não volta!</b><div>${vit(0, q0.map(Visual.mini).join(''), 'Título', '')}${vit(1, par(q1), Visual.curto(q1[0]), 'buy:premium')}${vit(2, par(q2), Visual.curto(q2[0]), 'rainha')}</div></div>`;
+      }
       let foot;
       if (p.queen) foot = `<button class="bt ${dailyReady() ? 'g' : 'x'}" data-a="dia">${dailyReady() ? 'Pegar prêmio de hoje' : 'Prêmio de hoje ✓'}</button><button class="bt p" data-a="rainha">Rainha 👑</button>`;
       else foot = (p.prem ? '' : `<button class="bt y st" data-a="buy:premium">Premium<small>${reais(LOJA.precos.premium)}</small></button>`) + `<button class="bt p st" data-a="rainha">${p.prem ? 'Subir para Rainha' : 'Rainha'}<small>${reais(LOJA.precos[queenId()])}</small></button>`;
-      return `<div class="in fixo"><div class="bar">${back}<b>Passe de ${MES[(+p.m.split('-')[1]) - 1]}</b>${wal()}</div>
+      return `<div class="in fixo"><div class="bar">${back}<b>Passe de ${mesNome(p)}</b>${wal()}</div>
       <div class="prog">${LEAF}<div class="br"><i style="width:${fimP ? 100 : inn / per * 100}%"></i><span>${fimP ? 'Completo!' : inn + ' / ' + per}</span></div><b>${lv}</b>${fimP ? '' : `<button class="bt me9" data-a="pular">+1 nível<small>${MEL}${LOJA.pularNivel}</small></button>`}</div>
       <button class="dd cf" data-a="folhas"><span class="fal${dias() <= 3 ? ' ja' : ''}">${im('relogio')}${faltaTx()}</span><u>Como ganho folhas?</u></button>
       <div class="ln hd"><i></i><div>Grátis</div><div class="hp">Premium</div><div class="hr">${im('coroa')}Rainha</div></div>
-      <div class="lista">${LOJA.passe.map((_, i) => `<div class="ln s${i + 1 <= lv ? 1 : 0}" data-l="${i + 1}"><i>${i + 1}</i>${[0, 1, 2].map(t => cell(i + 1, t)).join('')}</div>`).join('')}<div class="cd ro ext">${im(nx ? 'bau1a' : 'bau1', 'md')}<span class="fx"><b>Baú extra${nx > 1 ? 's: ' + nx : ''}</b>${fimP ? `<span class="br"><i style="width:${Math.min(100, inx / EX * 100)}%"></i><span>${Math.min(inx, EX)} / ${EX}</span></span>` : `<small>Depois do nível ${MAX}: ${parse(LOJA.passeExtra.premio).coins} de ouro a cada ${EX} folhas</small>`}</span>${nx ? '<button class="bt g s" data-a="extra">Abrir</button>' : ''}</div></div>
+      <div class="lista">${vitrine}${LOJA.passe.map((_, i) => `<div class="ln s${i + 1 <= lv ? 1 : 0}" data-l="${i + 1}"><i>${i + 1}</i>${[0, 1, 2].map(t => cell(i + 1, t)).join('')}</div>`).join('')}<div class="cd ro ext">${im(nx ? 'bau1a' : 'bau1', 'md')}<span class="fx"><b>Baú extra${nx > 1 ? 's: ' + nx : ''}</b>${fimP ? `<span class="br"><i style="width:${Math.min(100, inx / EX * 100)}%"></i><span>${Math.min(inx, EX)} / ${EX}</span></span>` : `<small>Depois do nível ${MAX}: ${parse(LOJA.passeExtra.premio).coins} de ouro a cada ${EX} folhas</small>`}</span>${nx ? '<button class="bt g s" data-a="extra">Abrir</button>' : ''}</div></div>
       <div class="pe">${n > 1 ? `<button class="bt g all" data-a="tudo">Pegar tudo (${n})</button>` : ''}<div class="two">${foot}</div></div></div>`;
     },
     rainha() {
@@ -313,8 +333,9 @@ const Loja = (() => {
       const d = parse(LOJA.rainhaDia), on = G.save().queenSlot !== false;
       const van = [[im('bau3'), 'Os 3 prêmios de cada nível: Grátis, Premium e Rainha'], [im('vida'), 'Vidas infinitas até o fim do mês'], [G.svg('slot'), '+1 vaga em toda fase'],
         [G.svg('grab'), Object.entries(count(d.b)).map(([k, n]) => n + ' ' + G.names[k]).join(' e ') + ' por dia'], [im('semads'), 'Sem anúncios forçados'], [im('coroa'), '<b>Pontos em dobro</b> no ranking' + soon]];
+      const ex = excDe(pass(), [2]);
       return `<i class="ray r3"></i><div class="in"><div class="bar">${back}<span></span></div>${im('coroa', 'cr')}<div class="ttl q">Passe Rainha</div><div class="sub">${q ? 'Ativo até ' + fim() : 'Para quem quer mandar no formigueiro'}</div>
-      <div class="pan dk">${van.map(([i, t]) => `<div class="va"><span>${i}</span><div>${t}</div></div>`).join('')}<div class="va hl"><span>${im('bau3a')}</span><div><b>Entrada na Liga da Rainha</b>${soon}<small>Ranking só de quem tem o passe</small></div></div>
+      <div class="pan dk">${ex.length ? `<div class="va hl"><span class="vra">${Visual.par(ex)}</span><div><b>${Visual.curto(ex[0])}</b><small>Avatar, moldura e título que só saem em ${mesNome(pass())}</small></div></div>` : ''}${van.map(([i, t]) => `<div class="va"><span>${i}</span><div>${t}</div></div>`).join('')}<div class="va hl"><span>${im('bau3a')}</span><div><b>Entrada na Liga da Rainha</b>${soon}<small>Ranking só de quem tem o passe</small></div></div>
       ${q ? `<button class="bt ${on ? 'g' : 'x'} l" data-a="slot">Vaga da Rainha: ${on ? 'ligada' : 'desligada'}</button><div class="obs">Desligue para tentar o recorde de tempo: recorde só vale sem ajuda.</div>`
         : `<button class="bt p l" data-a="buy:${queenId()}">${pass().prem ? 'Subir' : 'Ser Rainha'} · ${reais(LOJA.precos[queenId()])}</button><div class="obs"><b>${faltaTx()}</b>: vale até ${fim()}. Não renova sozinho.</div>`}</div></div>`;
     },
@@ -330,12 +351,13 @@ const Loja = (() => {
     },
   };
   const OV = ['pacote', 'rainha', 'passe', 'baus', 'shop'];      // de cima para baixo
-  function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; }
+  function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); if (id === 'passe') { const m = doMes(pass()); el.classList.toggle('mes', !!m); el.style.background = m ? `radial-gradient(120% 60% at 50% 0, ${m.cor[0]}, ${m.cor[1]} 60%, ${m.cor[2]})` : ''; el.style.setProperty('--bd', m ? m.borda : ''); } const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; }
   function refresh() { OV.forEach(id => { if (!$('#' + id).hidden) paint(id); }); G.refresh(); }
   function show(id, tab) {
     if (id === 'shop') aba = tab || 'd';
     const el = $('#' + id), was = el.hidden; el.hidden = false; if (id === 'baus') sel = 0; paint(id);
-    if (id === 'passe' && was) { const l = el.querySelector('.lista'), r = l.querySelector(`[data-l="${Math.max(1, Math.min(MAX, lvOf(pass())))}"]`); l.scrollTop = r.offsetTop - l.offsetTop - l.clientHeight / 2 + r.clientHeight / 2; }
+    if (id === 'passe' && was && doMes(pass()) && lvOf(pass()) < 3) el.querySelector('.lista').scrollTop = 0;
+    else if (id === 'passe' && was) { const l = el.querySelector('.lista'), r = l.querySelector(`[data-l="${Math.max(1, Math.min(MAX, lvOf(pass())))}"]`); l.scrollTop = r.offsetTop - l.offsetTop - l.clientHeight / 2 + r.clientHeight / 2; }
     G.sync();
   }
   const isOpen = () => OV.some(id => !$('#' + id).hidden);
@@ -349,7 +371,7 @@ const Loja = (() => {
     if (!list.length) { busy = false; refresh(); return; }
     list.forEach(x => p.got[TR[x.t]].push(x.n));
     G.sfx(list.length > 1 ? 'win' : 'star');
-    give(sum(list.map(x => x.rw)), el, () => { busy = false; refresh(); }); paint('passe');
+    const tot = sum(list.map(x => x.rw)); give(tot, el, () => { busy = false; refresh(); if (tot.v.length) Visual.oferta(tot.v); }); paint('passe');
   }
   const ACT = {
     close(_, el) { el.closest('.lj').hidden = true; G.refresh(); },
@@ -359,13 +381,13 @@ const Loja = (() => {
     cel(l, el, t) {
       l = +l; t = +t; const p = pass();
       if (l === MAX && !p.got[TR[t]].includes(l) && (!has(p, t) || l > lvOf(p))) {      // baú final: sempre dá para ver o que tem dentro
-        const box = document.createElement('div'); box.className = 'lj-mini'; box.innerHTML = `<div class="its">${chips(real(parse(LOJA.passe[l - 1][t])))}</div>`;
+        const box = document.createElement('div'); box.className = 'lj-mini'; box.innerHTML = `<div class="its">${chips(real(rwOf(p, l, t)))}</div>`;
         G.showModal({ title: 'Prêmio final: ' + ['Grátis', 'Premium', 'Rainha'][t], extra: box, cls: 'top', text: `No nível ${MAX} do passe.`, buttons: [{ label: 'Entendi', onClick: G.hideModal }] }); return;
       }
       if (!has(p, t)) { if (t === 2) show('rainha'); else buy('premium', el); return; }
       if (p.got[TR[t]].includes(l)) return;
       if (l > lvOf(p)) { G.toast('Chegue ao nível ' + l + ' para pegar', 1400); return; }
-      claim([{ n: l, t, rw: parse(LOJA.passe[l - 1][t]) }], el);
+      claim([{ n: l, t, rw: rwOf(p, l, t) }], el);
     },
     folhas() {
       const F = LOJA.folhas, box = document.createElement('div'); box.className = 'lj-fo';
@@ -427,7 +449,7 @@ const Loja = (() => {
     return false;
   }
   return {
-    init, show, hub, refresh, leaves, infLives, noAds, isQueen, isOpen, buyLives, pagar, temMel, put, giftVideo, giftRw, giftLeft, mel: MEL, coin, parse, chips, sum, give,
+    init, show, hub, refresh, leaves, infLives, noAds, isQueen, isOpen, buyLives, pagar, confirma, temMel, put, giftVideo, giftRw, giftLeft, mel: MEL, coin, parse, chips, sum, give,
     queenSlot: () => isQueen() && G.save().queenSlot !== false,
     infLeft: () => isQueen() ? Infinity : Math.max(0, (G.save().infUntil || 0) - G.now()),
     wallet() { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },

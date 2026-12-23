@@ -141,7 +141,7 @@ const Hoje = (() => {
     pt: (i, el) => pegar(el, () => min(st()) >= HOJE.tempo[i][0] && !st().tg.includes(+i), () => st().tg.push(+i), HOJE.tempo[i][1]),
     pv: (i, el) => pegar(el, () => st().v >= HOJE.videos[i][0] && !st().vg.includes(+i), () => st().vg.push(+i), HOJE.videos[i][1]),
     tk: (k, el) => { const x = HOJE.tarefas.find(y => y[0] === k); return pegar(el, () => feita(st(), x) && !pega(st(), x), () => { const q = st(); (q.k = q.k || []).push(k); }, HOJE.tarefa); },
-    bau: (_, el) => pegar(el, () => podeBau(st()), () => { st().b = true; Social.add('bx'); semana().n++; Loja.leaves(LOJA.folhas.bauDia); }, HOJE.bau),
+    bau: (_, el) => pegar(el, () => podeBau(st()), () => { st().b = true; Social.add('bx'); Social.add('bh'); semana().n++; Loja.leaves(LOJA.folhas.bauDia); }, HOJE.bau),
     sem: (_, el) => pegar(el, () => podeSem(semana()), () => { semana().got = true; Social.add('bx'); }, HOJE.semana.premio),
     ver: (_, el) => Loja.giftVideo(el, repaint).then(repaint),
   };

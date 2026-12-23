@@ -18,7 +18,7 @@ const Social = (() => {
   const mil = n => (+n).toLocaleString('pt-BR');
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const im = (n, c) => Loja.img(n, c), coin = im('moeda', 'co'), crown = im('coroa', 'mc');
-  const face = c => `<span class="fc">${Colony.face(c)}</span>`;
+  const face = (c, tag) => Visual.face(c, tag), tit = tag => Visual.titulo(tag), quem = r => r.me ? 'me' : r.t;
   const back = '<button class="bk" data-a="close" aria-label="Voltar">‹</button>';
   const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const mes = k => MES[+k.split('-')[1] - 1];
@@ -49,7 +49,7 @@ const Social = (() => {
   async function news() {
     if (!Online.on || off()) return;
     soc = await rpc('social'); socAt = Date.now();
-    const s = G.save(); s.nf = Math.max(s.nf || 0, soc.friends.length); s.ni = Math.max(s.ni || 0, soc.inv);
+    const s = G.save(); s.nf = Math.max(s.nf || 0, soc.friends.length); s.ni = Math.max(s.ni || 0, soc.inv); Visual.numeros();
     G.refresh(); if (!$('#amigos').hidden) paint('amigos'); if (!$('#convite').hidden) paint('convite');
     if (soc.prize) {
       const r = await rpc('claim_rank'); soc.prize = false;
@@ -108,10 +108,10 @@ const Social = (() => {
       const tabs = `<div class="tabs">${[['g', 'Geral'], ['a', 'Amigos'], ['q', crown + 'Rainha']].map(([k, t]) => `<button class="${k === kind ? 'on' : ''}" data-a="tab:${k}">${t}</button>`).join('')}</div>`;
       let body, foot = '';
       const nm = r => esc(r.me ? s.name || 'Você' : r.n);
-      const row = r => `<button class="rk${r.me ? ' me' : ''}" data-a="perfil:${r.t}"><b>${r.pos}</b>${face(r.c)}<span>${nm(r)}${r.q ? crown : ''}</span><em>${mil(r.p)}</em></button>`;
+      const row = r => `<button class="rk${r.me ? ' me' : ''}" data-a="perfil:${r.t}"><b>${r.pos}</b>${face(r.c, quem(r))}<span>${nm(r)}${r.q ? crown : ''}${tit(quem(r))}</span><em>${mil(r.p)}</em></button>`;
       if (off()) body = offTx; else if (d === 'erro') body = nonet; else if (!d) body = wait;
       else {
-        const pod = i => { const r = d.rows[i]; return `<div class="po p${i}">${r ? `<button data-a="perfil:${r.t}"><span class="fa">${i === 0 ? im('trofeu', 'kc') : ''}${face(r.c)}</span><b>${r.q ? crown : ''}${nm(r)}</b><small>${mil(r.p)}</small></button>` : ''}<div class="st2">${i + 1}</div></div>`; };
+        const pod = i => { const r = d.rows[i]; return `<div class="po p${i}">${r ? `<button data-a="perfil:${r.t}"><span class="fa vfa">${i === 0 ? im('trofeu', 'kc') : ''}${face(r.c, quem(r))}</span><b>${r.q ? crown : ''}${nm(r)}</b>${tit(quem(r))}<small>${mil(r.p)}</small></button>` : ''}<div class="st2">${i + 1}</div></div>`; };
         const near = d.me && d.me.pos > 50, rest = d.rows.slice(3);
         const pr = kind === 'a' ? '' : `<div class="pz"><div class="tt">Prêmios do fim do mês</div>${cd3(kind === 'q' ? SOCIAL.premioLiga : SOCIAL.premioGeral)}</div>`;
         body = (kind === 'q' && !d.me ? `<button class="cd ln2" data-a="rainha">${im('coroa')}<span><b>Só para quem tem o Passe Rainha</b><small>Pontos em dobro e prêmios maiores</small></span><i>›</i></button>` : '') +
@@ -138,9 +138,9 @@ const Social = (() => {
         const V = SOCIAL.vidasDia, g = soc.gifts, one = g.length === 1, nv = soc.inv - soc.paid, h = im('vida', 'bi');
         b = (g.length ? `<div class="cd vida"><span class="lv">${im('vida')}</span><div class="fx"><b>${esc(g[0])} te mandou uma vida</b>${one ? '' : `<small>${g.length === 2 ? 'e ' + esc(g[1]) + ' também' : `e mais ${g.length - 1} amigos`}</small>`}</div><button class="bt g" data-a="pegar">Pegar${one ? '' : ' ' + g.length}</button></div>` : '') +
           (nv > 0 || soc.mine ? `<div class="cd vida"><span class="lv">${im('bau1a')}</span><div class="fx"><b>Prêmio do convite!</b><small>${nv > 0 ? (nv === 1 ? '1 amigo chegou' : nv + ' amigos chegaram') + ' à fase 10' : 'Você chegou à fase 10'}</small></div><button class="bt g" data-a="premioconv">Pegar</button></div>` : '') +
-          soc.reqs.map(r => `<div class="fr2">${face(r.c)}<div class="fx"><b>${esc(r.n)}</b><small>quer ser seu amigo</small></div><button class="bt g s" data-a="sim:${r.t}">Aceitar</button><button class="bt w s" data-a="nao:${r.t}">✕</button></div>`).join('') +
+          soc.reqs.map(r => `<div class="fr2">${face(r.c, r.t)}<div class="fx"><b>${esc(r.n)}</b>${tit(r.t)}<small>quer ser seu amigo</small></div><button class="bt g s" data-a="sim:${r.t}">Aceitar</button><button class="bt w s" data-a="nao:${r.t}">✕</button></div>`).join('') +
           `<button class="bt r l" data-a="pedir">${h}${soc.asked ? 'Pedido enviado ✓' : 'Pedir vidas aos amigos'}</button><div class="obs">Hoje: você mandou ${soc.sent} de ${V} · recebeu ${soc.got} de ${V}</div><div class="tt">Meus amigos</div>` +
-          (soc.friends.length ? soc.friends.map(f => `<div class="fr2"><button class="fbt" data-a="perfil:${f.t}">${face(f.c)}<span class="fx"><b>${esc(f.n)}</b><small>Fase ${f.l} · ${f.ask ? 'pediu vida' : f.d <= 0 ? 'jogou hoje' : f.d === 1 ? 'ontem' : f.d > 30 ? 'há mais de um mês' : `há ${f.d} dias`}</small></span></button>${f.sent ? '<span class="env">Enviada ✓</span>' : `<button class="bt ${f.ask ? 'g' : 'w'} s" data-a="mandar:${f.t}">${h}Mandar</button>`}</div>`).join('')
+          (soc.friends.length ? soc.friends.map(f => `<div class="fr2"><button class="fbt" data-a="perfil:${f.t}">${face(f.c, f.t)}<span class="fx"><b>${esc(f.n)}</b>${tit(f.t)}<small>Fase ${f.l} · ${f.ask ? 'pediu vida' : f.d <= 0 ? 'jogou hoje' : f.d === 1 ? 'ontem' : f.d > 30 ? 'há mais de um mês' : `há ${f.d} dias`}</small></span></button>${f.sent ? '<span class="env">Enviada ✓</span>' : `<button class="bt ${f.ask ? 'g' : 'w'} s" data-a="mandar:${f.t}">${h}Mandar</button>`}</div>`).join('')
             : '<div class="vz"><b>Nenhum amigo ainda</b><small>Convide alguém ou coloque o código de um amigo.</small></div>') +
           `<div class="cd cod"><small>Meu código</small><b>${soc.code}</b><button class="bt y s" data-a="copiar">Copiar</button></div><div class="two"><button class="bt y fx" data-a="convite">Convidar</button><button class="bt b2 fx" data-a="codigo">Colocar código</button></div>`;
       }
@@ -161,9 +161,9 @@ const Social = (() => {
         ['×' + String(1 + (me ? s.maxStreak || 0 : p.streak) * .25).replace('.', ','), 'maior sequência'], [me ? st().ch || 0 : p.ch, 'desafios vencidos']];
       const rd = me ? ready() : 0;
       return `<div class="in"><div class="bar">${back}<b>${me ? 'Meu perfil' : 'Perfil'}</b>${me ? '<button class="wal" data-a="editar">Editar</button>' : ''}</div>
-      <div class="tp"><div class="fa gr${p.queen ? ' qq' : ''}">${p.queen ? im('coroa', 'kq') : ''}${face(me ? s.color || 0 : p.c)}</div><div class="nmm">${esc(n)}</div><small>Fase ${me ? s.level : p.l}${p.since ? ' · joga desde ' + mes(p.since) : ''}</small></div>
-      ${me && !Online.logged ? '<button class="cd amb cta" data-a="conta">🔒<b>Guarde seu progresso<small>Crie sua conta ou entre</small></b><span>›</span></button>' : ''}${me ? '<button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>' : ''}
-      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
+      <div class="tp"><${me ? 'button data-a="visu" aria-label="Mudar meu visual"' : 'div'} class="vgr">${face(p.c, me ? 'me' : p.t)}</${me ? 'button' : 'div'}><div class="nmm">${p.queen ? crown : ''}${esc(n)}</div>${tit(me ? 'me' : p.t)}<small>Fase ${me ? s.level : p.l}${p.since ? ' · joga desde ' + mes(p.since) : ''}</small></div>
+      ${me ? `<button class="cd amb vbt" data-a="visu">🎨<b>Meu visual<small>${Visual.total() ? `${mil(Visual.total())} para pegar!` : `${mil(Visual.tenho())} de ${mil(Visual.todos())} coletados`}</small></b><i class="dot"${Visual.total() ? '' : ' hidden'}></i><span>›</span></button>` : ''}${me && !Online.logged ? '<button class="cd amb cta" data-a="conta">🔒<b>Guarde seu progresso<small>Crie sua conta ou entre</small></b><span>›</span></button>' : ''}${me ? '<button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>' : ''}
+      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}${me ? Visual.colecao() : ''}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
       <div class="cd cq"><div class="cqt"><b>Conquistas</b><span>${tot} de ${ALL.length}</span></div>${med.length ? `<div class="mds">${med.map(medal).join('')}</div>` : `<small>${me ? 'Vença fases para ganhar suas medalhas.' : 'Nenhuma medalha ainda.'}</small>`}${me ? `<button class="bt ${rd ? 'g' : 'y'} s" data-a="conq">${rd ? `Pegar prêmios (${rd})` : 'Ver todas'}</button>` : ''}</div>
       ${me ? '' : `<div class="two"><button class="bt g fx st" data-a="adicionar"${p.friend || p.asked ? ' disabled' : ''}>${p.friend ? 'Amigos ✓' : p.asked ? 'Pedido enviado' : 'Adicionar'}</button><button class="bt p fx st" data-a="desafiar">Desafiar</button></div>${p.friend ? '<button class="no" data-a="remover">Remover dos amigos</button>' : ''}`}</div>`;
     },
@@ -196,7 +196,7 @@ const Social = (() => {
     },
   };
   const OV = ['premio', 'stats', 'conq', 'convite', 'pontos', 'perfil', 'amigos', 'rank'];
-  function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; if (id === 'rank') el.classList.toggle('li', kind === 'q'); if (id === 'rank' || id === 'perfil') { const v = Social.dots().amigos; el.querySelectorAll('.amdot').forEach(d => { d.hidden = !v; }); } if (id === 'perfil') el.classList.toggle('li', !!(prof && prof.queen)); }
+  function paint(id) { const el = $('#' + id), l = el.querySelector('.lista'), y = l ? l.scrollTop : el.scrollTop; el.innerHTML = R[id](); const n = el.querySelector('.lista'); if (n) n.scrollTop = y; else el.scrollTop = y; if (id === 'rank') el.classList.toggle('li', kind === 'q'); if (id === 'rank' || id === 'perfil') { const v = Social.dots().amigos; el.querySelectorAll('.amdot').forEach(d => { d.hidden = !v; }); } if (id === 'perfil') el.classList.toggle('li', !!(prof && prof.queen)); Visual.busca(); }
   function show(id) { const el = $('#' + id); el.hidden = false; paint(id); el.scrollTop = 0; if (id === 'rank') loadBoard(); if (id === 'amigos' || id === 'convite') loadSoc(); }
   async function loadBoard(force) {
     const k = kind; if (off() || !Online.on) return;
@@ -276,7 +276,7 @@ const Social = (() => {
     tab(k) { kind = k; paint('rank'); $('#rank .lista').scrollTop = 0; loadBoard(); },
     again() { data = {}; if (!$('#perfil').hidden) { $('#perfil').hidden = true; } if (!$('#rank').hidden) { paint('rank'); loadBoard(); } if (!$('#amigos').hidden) { paint('amigos'); loadSoc(); } },
     reon() { delete G.save().noSync; G.persist(); data = {}; soc = null; if (!$('#rank').hidden) show('rank'); if (!$('#amigos').hidden) show('amigos'); },
-    pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), stats: () => { show('stats'); totais(); }, perfil: t => openProf(t),
+    visu: () => Visual.show(), passe: () => { closeAll(); Loja.show('passe'); }, pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), stats: () => { show('stats'); totais(); }, perfil: t => openProf(t),
     nome: () => G.askName(() => { G.sync().then(() => { data = {}; loadBoard(true); }); paint('rank'); }),
     editar() { $('#prof').hidden = false; G.renderProf(); },
     pegar: () => act(pegar), pedir: () => act(pedir),
@@ -329,7 +329,7 @@ const Social = (() => {
       if (c) Loja.give(c, el, end); else end();
     },
   };
-  function closeAll() { OV.forEach(id => { $('#' + id).hidden = true; }); }
+  function closeAll() { Visual.close(); OV.forEach(id => { $('#' + id).hidden = true; }); }
   function init(api) {
     G = api;
     OV.forEach(id => $('#' + id).addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, x] = b.dataset.a.split(':'); G.sfx('tap'); ACT[a](x, b); }));
@@ -338,12 +338,12 @@ const Social = (() => {
   return {
     init, show, win, flush, news, add, stats: st, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: t => openProf(t),
     edited() { if (!$('#perfil').hidden) openProf(null); },
-    reset() { soc = null; socAt = 0; data = {}; prof = null; tot = null; },
+    reset() { soc = null; socAt = 0; data = {}; prof = null; tot = null; Visual.reset(); },
     boot() { readInvite(); tryPrize(); },
     queen: () => rpc('test_queen').then(ok => { if (ok) { data = {}; return news(); } }).catch(() => {}),
-    isOpen: () => OV.some(id => !$('#' + id).hidden),
+    isOpen: () => Visual.isOpen() || OV.some(id => !$('#' + id).hidden),
     wallet: () => { const id = OV.find(i => !$('#' + i).hidden); return id ? $('#' + id + ' [data-c]') : null; },
-    repaint() { paint('perfil'); },
-    dots: () => ({ rank: false, perfil: ready() > 0, amigos: !!(soc && soc.friends && ((soc.gifts.length && G.lives() < G.maxLives) || soc.reqs.length || soc.inv > soc.paid || soc.mine)) }),
+    repaint() { paint('perfil'); }, bosses, voltou() { if (!$('#perfil').hidden && prof) paint('perfil'); },
+    dots: () => ({ rank: false, perfil: ready() > 0 || Visual.dot(), amigos: !!(soc && soc.friends && ((soc.gifts.length && G.lives() < G.maxLives) || soc.reqs.length || soc.inv > soc.paid || soc.mine)) }),
   };
 })();

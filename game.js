@@ -6,7 +6,7 @@
 
   const BASE_SLOTS = 5, MAX_SLOTS = 9;   // vagas da fase vêm do gerador (5 a 7); até +2 extras
   const WIN_COINS = 10;
-  const MAX_LIVES = 5, LIFE_REGEN_MS = 20 * 60 * 1000;
+  const MAX_LIVES = 5, vidaMs = () => Melhora.val('vida') * 1000;      // 20 min, menos com a melhoria Coração forte
   const ANT_SPEED = 4.5;       // células por segundo (o quadro tem mais casas, então anda um pouco mais rápido)
   const SPAWN_GAP = 0.55;      // segundos entre uma formiga e outra saindo da caixa
   const PICK_PAUSE = 0.12;     // pegar o bloco é rápido (sem tranco)
@@ -56,7 +56,7 @@
     let changed = false;
     while (save.lives < MAX_LIVES && save.livesAt && now >= save.livesAt) {
       save.lives++; changed = true;
-      save.livesAt = save.lives < MAX_LIVES ? save.livesAt + LIFE_REGEN_MS : 0;
+      save.livesAt = save.lives < MAX_LIVES ? save.livesAt + vidaMs() : 0;
     }
     if (changed) persist();
   }
@@ -71,10 +71,10 @@
     msLose();
     save.winAds = 0;   // conta do vídeo por vitórias seguidas
     const prev = save.streak || 0;
-    save.streak = 0; save.midLevel = false;
+    save.streak = 0; save.midLevel = false; largaMeio();
     if (prev >= 1 && !save.streakRecUsed) recoverPending = prev;
     if (!Loja.infLives()) {
-      if (save.lives >= MAX_LIVES) save.livesAt = Date.now() + LIFE_REGEN_MS;
+      if (save.lives >= MAX_LIVES) save.livesAt = Date.now() + vidaMs();
       save.lives = Math.max(0, save.lives - 1);
     }
     persist();
@@ -107,6 +107,7 @@
   // entra numa fase só se tiver vida
   function playLevel(n) {
     tickLives();
+    if (meio && meio.n === n) { goGame(n); return; }
     if (save.lives > 0 || Loja.infLives()) { goGame(n); return; }
     if (S) S.state = 'nolives';
     showModal({
@@ -124,6 +125,41 @@
         { label: 'Esperar', cls: 'ghost', onClick: () => { hideModal(); if (screen === 'game') goHub(); } },
       ],
     });
+  }
+
+  // ================= SALVAR A FASE NO MEIO =================
+  // Guarda a fase normal a cada jogada (e a cada 2 s). Fechou o jogo: ao voltar, continua dali, sem gastar vida.
+  // Desafio, Desafio do dia e x1 não guardam.
+  const MEIO = 'fmg_meio';
+  let meio = null, meioT = 0;
+  function guardaMeio() {
+    if (frozen || !S || S.dry || S.ch || S.dd || S.x1 || S.state !== 'play' || !save.midLevel || screen !== 'game') return;
+    // formiga no caminho conta como se já tivesse entregado
+    const grid = S.grid.slice(), menos = new Map(), volta = new Map(); let rem = S.remaining;
+    for (const a of S.ants) { if (a.phase === 'go') { if (grid[a.target.i] >= 0) { grid[a.target.i] = -1; rem--; } } if (a.phase === 'go' || a.has) menos.set(a.box, (menos.get(a.box) || 0) + 1); else volta.set(a.box, (volta.get(a.box) || 0) + 1); }
+    const cx = b => { const { fly, ...x } = b; return { ...x, count: b.count - (menos.get(b) || 0) }; };
+    try {
+      localStorage.setItem(MEIO, JSON.stringify({ n: S.n, W: S.W, H: S.H, total: S.total, rem, grid: Array.from(grid).join(), cols: S.columns.map(c => c.map(cx)),
+        slots: S.slots.map(s => s && { box: cx(s.box), home: s.home + (volta.get(s.box) || 0) }), max: S.maxSlots, clk: S.clk || 0, power: S.power, conts: S.conts, queen: S.queen }));
+    } catch (e) { /* sem espaço: segue sem guardar */ }
+  }
+  const largaMeio = () => { meio = null; localStorage.removeItem(MEIO); };
+  function leMeio() { try { const m = JSON.parse(localStorage.getItem(MEIO) || 'null'); return m && m.n === save.level ? m : null; } catch (e) { return null; } }
+  function voltaMeio(m) {      // põe a fase guardada por cima da que acabou de abrir
+    if (m.W !== S.W || m.H !== S.H || m.total !== S.total) return false;      // o desenho mudou numa atualização
+    S.grid.set(m.grid.split(',').map(Number)); S.remaining = m.rem;
+    S.columns = m.cols; S.columns.forEach((c, i) => { c.ax = CW + 30 + i * 50; });
+    S.slots = m.slots.map((s, i) => s && { box: s.box, home: s.home, cd: 0.9 + i * 0.1, pop: 0 });
+    S.maxSlots = m.max; S.clk = m.clk; S.power = m.power; S.conts = m.conts; S.queen = m.queen;
+    S.dirty = S.boardDirty = true; save.midLevel = true; persist(); layout(); refreshHud();
+    return true;
+  }
+  function perguntaMeio() {
+    const m = meio, pct = Math.floor((1 - m.rem / m.total) * 100), box = document.createElement('div');
+    box.className = 'lose-ring'; box.style.setProperty('--p', pct); box.innerHTML = `<div class="lose-in"><b>${pct}%</b><small>pintado</small></div>`;
+    showModal({ title: 'Continuar de onde parou?', extra: box, text: `Sua fase ${m.n} ficou guardada.`, buttons: [
+      { label: 'Continuar', onClick: () => { hideModal(); goGame(m.n); } },
+      { label: 'Desistir da fase' + (Loja.infLives() ? '' : ' (−1 ❤️)'), cls: 'ghost', onClick: () => { hideModal(); loseLife(); refreshHud(); if (recoverPending) offerRecover(); } } ] });
   }
 
   // ================= FASE =================
@@ -212,6 +248,7 @@
     if (recoverPending && !S.x1) setTimeout(() => { if (screen === 'game' && $('#modal').hidden) offerRecover(); }, 900);
     S.columns.forEach((col, c) => { col.ax = CW + 30 + c * 50; });   // colunas entram deslizando
     sfx('levelStart');
+    if (!S.ch && !S.dd && !S.x1 && !noQueen) { const m = meio && meio.n === n ? meio : null; if (m) { meio = null; if (voltaMeio(m)) { toast('Continuando de onde parou', 1500); return; } } localStorage.removeItem(MEIO); }
     if (S.ch) { toast(S.ch.solo ? 'Sem ajuda: faça o seu melhor tempo!' : 'Vença em menos de ' + fmtClock(S.ch.t), 1900); return; }
     if (S.x1) return;
     if (S.dd) { toast('Extrema 🔥 ' + cfg.name, 1700); return; }
@@ -320,7 +357,7 @@
       // voo da fila até a vaga: sobe num arco, gira de leve e cai com um quique
       if (from) { S.slots[idx].fly = { ...from, t: -n * 0.05, rot: (Math.random() - 0.5) * 0.5 }; S.slots[idx].cd += FLY_T; }
     });
-    sfx('place');
+    sfx('place'); if (!S.dry) guardaMeio();
     if (!S.dry && !save.tutorialDone) { save.tutorialDone = true; persist(); }
     return true;
   }
@@ -620,11 +657,11 @@
     });
     for (const s of S.slots) if (s && s.slide) { s.slide *= Math.max(0, 1 - dt * 9); if (Math.abs(s.slide) < 0.5) s.slide = 0; }
     if (S.state !== 'play' || S.paused) return;
-    if (!S.dry) Hoje.tempo(dt, S);
+    if (!S.dry) { Hoje.tempo(dt, S); if ((meioT += dt) > 2) { meioT = 0; guardaMeio(); } }
     // velocidade única; o jogo rápido vem de vídeo (5 min);
     // quando todas as caixas já saíram da fila, vai sozinho para o máximo
     S.auto = S.columns.every(c => !c.length);
-    dt *= (S.auto ? AUTO_MULT : turboLeft() > 0 && !S.ch && !S.x1 ? FAST_MULT : 1) * NORMAL_MULT;
+    dt *= (S.auto ? AUTO_MULT : turboLeft() > 0 && !S.ch && !S.x1 ? FAST_MULT : 1) * NORMAL_MULT * (S.dry || S.ch || S.x1 || S.dd ? 1 : 1 + Melhora.val('veloz') / 100);
     S.clk = (S.clk || 0) + dt / NORMAL_MULT;      // tempo da fase no ritmo normal (2x não dá vantagem)
     if (S.dirty) recompute();
 
@@ -675,12 +712,13 @@
     S.state = 'won'; S.winT = 0; setMode(null);
     sfx('win'); Sound.duck(3.5);
     // paga com o multiplicador atual (1ª vitória = ×1) e só depois a sequência sobe
-    S.winMult = streakMult(); S.winBase = WIN_COINS * (isBoss(S.n) ? 2 : 1); S.winCoins = Math.round(S.winBase * S.winMult);
+    S.winMult = streakMult(); S.winBase = WIN_COINS * (isBoss(S.n) ? 2 : 1); S.winMeio = Math.round(S.winBase * S.winMult); S.winCoins = Math.round(S.winMeio * (1 + Melhora.val('bolso') / 100));
+    Visual.venceu(S.conts);
     S.pts = Social.win(S.n, Math.min(STREAK_MAX, save.streak || 0), S.cfg.D);
     save.fails = null;
     save.streak = Math.min(STREAK_MAX, (save.streak || 0) + 1);
     save.maxStreak = Math.max(save.maxStreak || 0, save.streak);
-    save.streakRecUsed = false; save.midLevel = false;
+    save.streakRecUsed = false; save.midLevel = false; largaMeio();
     statAdd('w'); syncSoon();
     S.mig = Eventos.win(S.cfg.D);
     S.leaves = isBoss(S.n) ? LOJA.folhas.muitoDificil : LOJA.folhas.vitoria; Loja.leaves(S.leaves);
@@ -713,14 +751,15 @@
     setTimeout(() => sfx('star'), 450); setTimeout(() => sfx('star'), 700);
     // moedas: conta a base; se tiver bônus, a etiqueta aparece, voa para o número e soma
     const coinsEl = $('#winCoins'), pill = $('#winBonus'), stk = $('#winStreak');
-    const base = S.winBase, total = S.winCoins, bonus = total - base, n = save.streak;
+    const base = S.winBase, meio = S.winMeio, total = S.winCoins, bonus = meio - base, n = save.streak;
     const id = ++winAnimId, later = (ms, fn) => setTimeout(() => { if (id === winAnimId) fn(); }, ms);
     pill.hidden = true; pill.className = '';
     paintStreak(stk, n - 1, false);
     // etiquetas que somam, uma de cada vez: fase muito difícil (dobro) e bônus da sequência
     const steps = [];
     if (isBoss(S.n)) steps.push([`🔥 Em dobro +${base - WIN_COINS}`, WIN_COINS, base]);
-    if (bonus > 0) steps.push([`Bônus ${fmtMult(S.winMult)} +${bonus}`, base, total]);
+    if (bonus > 0) steps.push([`Bônus ${fmtMult(S.winMult)} +${bonus}`, base, meio]);
+    if (total > meio) steps.push([`Bolso cheio +${total - meio}`, meio, total]);
     countUp(coinsEl, steps.length ? steps[0][1] : base, 900);
     let at = 1650;
     for (const [txt, from, to] of steps) {
@@ -826,7 +865,7 @@
     const menos = Loja.infLives() ? '' : ' (−1 ❤️)';
     // quanto já foi pintado: anel de progresso no centro do cartão
     const pct = S.total ? Math.floor((1 - S.remaining / S.total) * 100) : 0;
-    if (dia) Eventos.dayEnd(dia, pct, null);
+    if (dia) Eventos.dayEnd(dia, pct, null); else { Visual.perdeu(); persist(); }
     const ring = document.createElement('div');
     ring.className = 'lose-ring';
     ring.innerHTML = '<div class="lose-in"><b>0%</b><small>pintado</small></div>';
@@ -2707,7 +2746,7 @@
     const s = { ...r.save, rev: r.rev, midLevel: false, dt: {}, recSent: {} };
     for (const k of ['pid', 'ckOff', 'sfxVol', 'musicVol', 'sound', 'music', 'sfxVolLast', 'musicVolLast', 'noGoogle']) if (save[k] !== undefined) s[k] = save[k]; else delete s[k];
     if (save.noAds) s.noAds = true;      // compra feita neste aparelho não se perde na troca
-    frozen = true; localStorage.setItem(SAVE_KEY, JSON.stringify(s)); location.reload();
+    frozen = true; largaMeio(); localStorage.setItem(SAVE_KEY, JSON.stringify(s)); location.reload();
   }
   async function googleIn() {
     if (navigator.onLine === false) { toast('Conecte-se à internet para isso', 1600); return; }
@@ -2747,16 +2786,16 @@
   // ---- perfil ----
   function renderProf() {
     const c = save.color || 0;
-    $('#pfAv').innerHTML = Colony.face(c);
+    $('#pfAv').innerHTML = Visual.peca(Visual.meu());
     $('#pfName').textContent = save.name || 'Escolha seu nome';
-    $('#pfCols').innerHTML = Colony.colors.map((x, i) => `<button class="${i === c ? 'on' : ''}" data-c="${i}" aria-label="Cor ${i + 1}">${Colony.face(i)}</button>`).join('');
+    $('#pfCols').innerHTML = Colony.colors.map((x, i) => `<button class="${i === c && Visual.meu().a === 'classica' ? 'on' : ''}" data-c="${i}" aria-label="Cor ${i + 1}">${Visual.classica(i)}</button>`).join('');
     const on = Online.logged;
     $('#pfSt').textContent = on ? '✓ Progresso guardado' + (Online.who.google ? ' na sua conta Google' : ' em ' + Online.who.email) : 'Progresso só neste celular'; $('#pfSt').className = on ? 'ok' : '';
     $('#pfIn').hidden = on; $('#pfOut').hidden = !on; $('#pfDel').hidden = !Online.has;
   }
   $('#btnPerfil').addEventListener('click', () => { sfx('tap'); Social.mine(); });
   $('#pfClose').addEventListener('click', () => { sfx('tap'); $('#prof').hidden = true; Social.edited(); });
-  $('#pfCols').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx('tap'); save.color = +b.dataset.c; persist(); renderProf(); syncSoon(); });
+  $('#pfCols').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx('tap'); save.color = +b.dataset.c; save.vis.a = 'classica'; Visual.muda(); renderProf(); });
   $('#pfEdit').addEventListener('click', () => { sfx('tap'); askName(() => { renderProf(); syncSoon(); }); });
   $('#pfIn').addEventListener('click', () => { sfx('tap'); Conta.open(); });
   $('#pfOut').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Sair da conta?', text: 'O progresso continua neste celular e guardado na conta.', buttons: [
@@ -2783,74 +2822,12 @@
     } catch (e) { if (id === topId) el.replaceChildren(line('🏆', 'Sem conexão para ver os melhores', '')); }
   }
   window.addEventListener('online', () => syncSoon(2000));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) syncNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { guardaMeio(); syncNow(); } });
+  window.addEventListener('pagehide', guardaMeio);
 
   // ================= SEU FORMIGUEIRO =================
-  // Cada fase vencida = 1 formiga. Elas trabalham COL_HOURS horas (mesmo com o jogo fechado) e
-  // param até a pessoa recolher. Rende moedas e, com sorte, 1 poder. A hora vem da internet.
-  const COL_HOURS = 3, COL_COINS = 3, COL_POWER = 0.03;
-  let colBusy = false, colTimer = 0, colLast = 0;
+  // regras e telas em salas.js
   const colNow = () => Date.now() + (save.ckOff || 0);
-  const colAnts = () => Math.max(0, save.level - 1);
-  function colState() {
-    const n = colAnts(), now = colNow();
-    if (!save.col) save.col = { t: 0 };
-    if (n > 0 && (!save.col.t || save.col.t > now + 60000)) { save.col.t = now; persist(); }   // 1ª formiga, ou relógio mexido
-    const frac = n ? Math.max(0, Math.min(1, (now - save.col.t) / (COL_HOURS * 3600e3))) : 0;
-    const full = n ? Math.round(COL_COINS * Math.sqrt(n)) : 0;      // cresce sempre, cada vez mais devagar
-    return { n, frac, full, coins: Math.floor(full * frac + 1e-6), left: COL_HOURS * 3600e3 * (1 - frac) };
-  }
-  const colFull = () => colState().frac >= 1;
-  function renderCol() {
-    const c = colState(), done = c.frac >= 1, min = Math.ceil(c.left / 60000);
-    $('#colAnts').textContent = '🐜 ' + c.n;
-    if (!coinHold) $('#colCoins b').textContent = save.coins;
-    $('#colSt').textContent = !c.n ? 'Seu formigueiro está vazio' : done ? 'As formigas pararam 😴' : 'Formigas trabalhando';
-    $('#colLeft').textContent = !c.n ? '' : done ? 'Cheio!' : 'param em ' + (min >= 60 ? Math.floor(min / 60) + 'h' + String(min % 60).padStart(2, '0') : min + ' min');
-    $('#colBar').style.width = c.frac * 100 + '%';
-    $('#colBar').classList.toggle('full', done);
-    $('#colGot').innerHTML = `<i class="coin"></i>${c.coins}<small>de ${c.full}</small>`;
-    $('#colInfo').textContent = !c.n ? 'Vença a primeira fase para ganhar sua primeira formiga.' : `Cada vitória traz mais 1 formiga · até ${COL_POWER * 100}% de chance de achar um poder`;
-    $('#colGo').disabled = $('#colDbl').disabled = colBusy || c.coins < 1;
-    $('#colGo').textContent = done ? 'Recolher e voltar ao trabalho' : 'Recolher';
-    $('#col').classList.toggle('stop', done);
-  }
-  function openCol() {
-    sfx('tap'); $('#col').hidden = false; colBusy = false;
-    Colony.mount($('#colScene')); Colony.draw(colAnts()); Colony.step(0);
-    // já abre mostrando a sala mais funda que a pessoa tem
-    const last = Colony.rooms.filter(r => colAnts() >= r.at).pop(), sc = $('#colScroll');
-    sc.scrollTop = last ? Math.max(0, last.y * $('#colScene').clientWidth / 390 + 90 - (CH - 235)) : 0;
-    renderCol(); refreshHud(); syncTime().then(() => { if (!$('#col').hidden) renderCol(); });
-    clearInterval(colTimer); colTimer = setInterval(() => { if (!colBusy) renderCol(); }, 1000);
-    colLast = performance.now(); requestAnimationFrame(colTick);
-  }
-  function colTick(t) {
-    if ($('#col').hidden) return;
-    const d = Math.min(0.05, Math.max(0, (t - colLast) / 1000)); colLast = t;
-    if (!$('#col').classList.contains('stop')) Colony.step(d);
-    requestAnimationFrame(colTick);
-  }
-  function closeCol() { if (colBusy) return; $('#col').hidden = true; clearInterval(colTimer); refreshHud(); }
-  async function collectCol(dbl) {
-    if (colBusy) return;
-    colBusy = true; renderCol();
-    const end = () => { colBusy = false; renderCol(); refreshHud(); };
-    if (!(await ckNeedOnline())) { end(); return; }
-    if (dbl && !(await ad('dobrar_formigueiro'))) { end(); return; }
-    const c = colState(); if (c.coins < 1) { end(); return; }
-    save.col.t = colNow();
-    const rw = { coins: c.coins * (dbl ? 2 : 1) };
-    const ks = Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]);
-    if (ks.length && Math.random() < COL_POWER * c.frac) rw.b = [ks[Math.floor(Math.random() * ks.length)]];
-    renderCol(); sfx(rw.b ? 'win' : 'star'); sparks($('#colGot'));
-    if (rw.b) toast('As formigas acharam 1 ' + BOOSTER_NAMES[rw.b[0]] + '! 🎁', 2200);
-    giveReward(rw, $('#colGot'), end);
-  }
-  $('#btnFormigueiro').addEventListener('click', openCol);
-  $('#colClose').addEventListener('click', closeCol);
-  $('#colGo').addEventListener('click', () => collectCol(false));
-  $('#colDbl').addEventListener('click', () => collectCol(true));
 
   // ================= PRESENTE DAS FORMIGAS =================
   // 3 derrotas seguidas na mesma fase: 1 poder de graça, uma vez por fase. O poder depende só
@@ -3138,14 +3115,14 @@
     $('#btnHoje .dot').hidden = !Hoje.dot();
     if ($('#hubLives').innerHTML !== livesHtml) $('#hubLives').innerHTML = livesHtml;
     X1.botao();
-    $('#btnPlayTxt').textContent = 'Fase ' + save.level;
+    $('#btnPlayTxt').textContent = meio ? 'Continuar' : 'Fase ' + save.level;
     $('#btnCheckin .dot').hidden = !(ckCanClaim() || (HOJE.bolinhaVideo && ckOnline && ckMissed().length));      // dia perdido se recupera com vídeo
     $('#btnMissoes .dot').hidden = !(msCanClaim() || (HOJE.bolinhaVideo && ckOnline && save.ms && save.ms.chest && !save.ms.dbl));      // dobrar o baú
-    $('#btnFormigueiro .dot').hidden = !colFull();
+    $('#btnFormigueiro .dot').hidden = !Salas.dot();
     $('#btnEventos .dot').hidden = !Eventos.dot();
     const ld = Loja.dots(), sd = Social.dots();
     $('[data-tab="rank"] .dot').hidden = !sd.amigos; document.querySelectorAll('.amdot').forEach(d => { d.hidden = !sd.amigos; });
-    $('#btnPerfil .dot').hidden = !sd.perfil; const cor = String(save.color || 0), pav = $('#btnPerfil .av'); if (pav.dataset.c !== cor) { pav.dataset.c = cor; pav.innerHTML = Colony.face(+cor); }
+    $('#btnPerfil .dot').hidden = !sd.perfil; const cor = Visual.chave(), pav = $('#btnPerfil .av'); if (pav.dataset.c !== cor) { pav.dataset.c = cor; pav.innerHTML = Visual.peca(Visual.meu()); }
     const pd = Loja.passeDias(), pf = $('#btnPasse .falta'); pf.textContent = pd === 1 ? '1 dia' : pd + ' dias'; pf.classList.toggle('ja', pd <= 3);
     $('#btnPasse .dot').hidden = !ld.passe; $('#btnBaus .dot').hidden = !ld.baus; $('#tabbar [data-tab="shop"] .dot').hidden = !ld.shop;
     for (const [b, g] of [['#btnPremios', 'p'], ['#btnAgenda', 'e']]) $(b + ' .dot').hidden = ![...document.querySelectorAll(`#hmenu [data-g="${g}"] .dot`)].some(d => !d.hidden);
@@ -3211,6 +3188,9 @@
     note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
   // nada aberto por cima da tela inicial
   const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
+  Salas.init({ save: () => save, persist, now: colNow, hold: () => coinHold, refresh: refreshHud, sync: syncTime, needOnline: ckNeedOnline, ad, soon: syncSoon, sfx, toast, sparks, floatPlus, confetti: confettiBurst, showModal, hideModal, names: BOOSTER_NAMES, give: giveReward, poderes: () => Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]), loja: () => setTab('shop') });
+  Melhora.init({ save: () => save, persist, sfx, sparks, soon: syncSoon, voltou: () => { Salas.paint(); refreshHud(); } });
+  Visual.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, sparks, soon: syncSoon, showModal, hideModal });
   Social.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, showModal, hideModal, free: hubFree, maxLives: MAX_LIVES,
     lives: () => { tickLives(); return save.lives; }, addLives: n => { save.lives = Math.min(MAX_LIVES, save.lives + n); if (save.lives >= MAX_LIVES) save.livesAt = 0; persist(); },
     inGame: () => screen === 'game', hubNow: showHubNow, askName, sync: syncNow, soon: syncSoon, renderProf, svg: boosterSvg, clock: fmtClock, challenge: startChallenge, shown: () => save.coins - coinHold,
@@ -3261,11 +3241,13 @@
   }
   layout();
   tickLives();
-  // fechou o app no meio de uma fase já começada: conta como desistência
-  const quitMid = !!save.midLevel;
+  // fechou o app no meio de uma fase já começada: continua dali. Sem nada guardado, conta como desistência
+  meio = leMeio();
+  const quitMid = !!save.midLevel && !meio;
   if (quitMid) loseLife();
   showHubNow();
   if (quitMid) toast('Você saiu no meio da fase: ' + (Loja.infLives() ? '' : '−1 ❤️ e ') + 'a sequência zerou', 3200);
+  if (meio) perguntaMeio();
   bootOnline();
   readChallengeLink();
   Social.boot(); Eventos.boot(); X1.boot();

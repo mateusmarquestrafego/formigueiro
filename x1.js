@@ -41,7 +41,7 @@ const X1 = (() => {
     return `<svg class="emb" style="width:calc(${w}*var(--u))" viewBox="-10 -8 140 138"><defs><linearGradient id="${i}m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".5" stop-color="${m}"/><stop offset="1" stop-color="${b}"/></linearGradient><linearGradient id="${i}i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${m}"/><stop offset="1" stop-color="${b}"/></linearGradient><linearGradient id="${i}o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a8"/><stop offset="1" stop-color="#f09a12"/></linearGradient></defs>${asa}${cor}<path d="M60 14 L100 26 V62 C100 88 82 104 60 114 C38 104 20 88 20 62 V26 Z" fill="url(#${i}m)" stroke="${c}" stroke-width="4" stroke-linejoin="round"/><path d="M60 25 L90 34 V62 C90 82 77 94 60 102 C43 94 30 82 30 62 V34 Z" fill="url(#${i}i)" stroke="${c}" stroke-opacity=".55" stroke-width="2"/><path d="M60 25 L90 34 V46 Q62 44 30 62 V34Z" fill="#fff" opacity=".28"/>${mio}${fita}</svg>`;
   }
   const LOCK = '<svg class="cad" viewBox="0 0 40 46"><path d="M10 21V14a10 10 0 0 1 20 0v7" fill="none" stroke="#5a4a20" stroke-width="9"/><path d="M10 21V14a10 10 0 0 1 20 0v7" fill="none" stroke="#e8edf5" stroke-width="5"/><rect x="4" y="19" width="32" height="25" rx="6" fill="#ffc233" stroke="#7a4b00" stroke-width="2.5"/><rect x="7" y="22" width="26" height="6" rx="3" fill="#fff" opacity=".5"/><circle cx="20" cy="31" r="3.6" fill="#7a4b00"/><path d="M20 31v7" stroke="#7a4b00" stroke-width="3.4" stroke-linecap="round"/></svg>';
-  const av = (c, s, cls) => `<span class="av1 ${cls}" style="width:calc(${s}*var(--u));height:calc(${s}*var(--u))">${Colony.face(c || 0)}</span>`;
+  const av = (c, s, cls, tag = cls === 'faz1' ? 'me' : '') => tag ? Visual.face(c, tag, 'av1 vq', `width:calc(${Math.round(s * 1.1)}*var(--u));height:calc(${Math.round(s * 1.1 * 1.078)}*var(--u))`) : `<span class="av1 ${cls}" style="width:calc(${s}*var(--u));height:calc(${s}*var(--u))">${Colony.face(c || 0)}</span>`;
   const eu = () => G.save().name || 'Você', cor = () => G.save().color || 0;
   const im = (n, c) => Loja.img(n, c);
   const prem = s => { const r = Loja.parse(s); return (r.mel ? `<span class="it1">${im('mel')}<b>${mil(r.mel)}</b></span>` : '') + (r.coins ? `<span class="it1">${im('moeda')}<b>${mil(r.coins)}</b></span>` : ''); };
@@ -89,10 +89,10 @@ const X1 = (() => {
     x1v() {
       if (M.solo) return `<div class="lado1 a1">${av(cor(), 76, 'faz1')}<div><h1>${esc(eu())}</h1><small>${nome(me && me.pts !== undefined ? me.pts : null)}</small></div></div><div class="vs1">VS</div>
         <div class="lado1 a2">${im('relogio', 'rel1')}<div><h1>Relógio</h1><small>3 minutos</small></div></div><div class="cta1"></div><div class="fx21">Ninguém livre agora: limpe o pano antes do tempo. Não vale rank, mas, se terminar, vira uma <b>gravação</b> para outros jogadores enfrentarem.</div>`;
-      const o = M.op, l = (n, g, w) => g ? `<small>${mil(w)} ${w === 1 ? 'vitória' : 'vitórias'} em ${mil(g)}</small>` : '<small>Primeira partida</small>';
+      const o = M.op, ot = 'x' + M.id, l = (n, g, w) => g ? `<small>${mil(w)} ${w === 1 ? 'vitória' : 'vitórias'} em ${mil(g)}</small>` : '<small>Primeira partida</small>';
       const mp = me && me.pts !== undefined ? me.pts : null, a = (me && me.tg) || 0;
-      return `<div class="lado1 a1">${av(cor(), 76, 'faz1')}<div><h1>${esc(eu())}</h1>${a ? `<small>${nome(mp)}</small>` : l(0, 0)}</div>${emb(mp, 80)}</div><div class="vs1">VS</div>
-        <div class="lado1 a2">${emb(o.pts, 80)}<div><h1>${esc(o.n)}</h1><small>${nome(o.pts)}</small></div>${av(o.c, 76, 'fvm1')}</div>
+      return `<div class="lado1 a1">${av(cor(), 76, 'faz1')}<div><h1>${esc(eu())}</h1>${Visual.titulo('me')}${a ? `<small>${nome(mp)}</small>` : l(0, 0)}</div>${emb(mp, 80)}</div><div class="vs1">VS</div>
+        <div class="lado1 a2">${emb(o.pts, 80)}<div><h1>${esc(o.n)}</h1>${Visual.titulo(ot)}<small>${nome(o.pts)}</small></div>${av(o.c, 76, 'fvm1', ot)}</div>
         <div class="cta1"></div><div class="fx21">${M.gh ? 'Ninguém livre agora: é uma <b>gravação</b> de um jogador real. Vale metade dos pontos.' : M.k === 'f' ? 'Partida de amigos: não vale rank' : 'Mesma fase para os dois'}</div>`;
     },
     x1f() {
@@ -109,7 +109,7 @@ const X1 = (() => {
         mio = `<div class="lin1">${emb(p, 58)}<div class="fx1"><b>${sobe ? 'Subiu! ' : cai ? 'Caiu para ' : ''}${nome(p)}</b>${barra(b != null && v.d < 0 ? a : b != null ? b : a, p >= 2000 ? mil(p - 2000) + ' pontos' : `${a} / 100`, '', b != null && v.d > 0 ? `<i class="nv" style="left:${b}%;width:${a - b}%"></i>` : '')}</div><em class="${v.d < 0 ? 'm' : ''}">${v.d > 0 ? '+' : v.d < 0 ? '−' : ''}${Math.abs(v.d)}</em></div>`; }
       const ouro = M.ouro ? `<div class="its1"><span class="it1 gr">${im('moeda')}<b>+${M.ouro * (M.dobrou ? 2 : 1)}</b></span></div>` : w && v.k === 'r' ? `<p class="nv1">Você já ganhou o ouro de ${X1C.vitoriasPagas} vitórias hoje.</p>` : '';
       return `<div class="in cen1">${w ? '<i class="ray1"></i>' : ''}<div class="cant1">${carteira()}</div><h1 class="tt1 ${w ? '' : 'de1'}">${w ? 'Vitória!' : e ? 'Empate!' : 'Derrota'}</h1>
-        <div class="duo1"><div class="${w ? 'ga1' : ''}">${av(cor(), w || e ? 70 : 56, 'faz1')}<b>${esc(eu())}</b><strong>${pm}%</strong><small>${sub(v.ms, false)}</small></div><div class="${v.res === -1 ? 'ga1' : ''}">${av(o.c, w || e ? 56 : 70, 'fvm1')}<b>${esc(o.n)}</b><strong>${po}%</strong><small>${v.gh ? 'gravação' : sub(o.ms, o.gone)}</small></div></div>
+        <div class="duo1"><div class="${w ? 'ga1' : ''}">${av(cor(), w || e ? 70 : 56, 'faz1')}<b>${esc(eu())}</b><strong>${pm}%</strong><small>${sub(v.ms, false)}</small></div><div class="${v.res === -1 ? 'ga1' : ''}">${av(o.c, w || e ? 56 : 70, 'fvm1', 'x' + M.id)}<b>${esc(o.n)}</b><strong>${po}%</strong><small>${v.gh ? 'gravação' : sub(o.ms, o.gone)}</small></div></div>
         <div class="cx1">${mio}${ouro}${M.ouro && !M.dobrou ? bt(im('video') + 'Dobrar com vídeo', 'y', 'dobrar') : ''}${bt('Continuar', 'g', 'continuar')}</div></div>`;
     },
     x1p() {
@@ -127,8 +127,8 @@ const X1 = (() => {
         <div class="sp1"></div><div class="pts1"><div><b class="kq1v">+30</b>vitória</div><div><b class="kq1d">−20</b>derrota</div><div><b class="kq1d">−10</b>derrota no Bronze</div></div><div class="dk1">Prêmio no fim do mês, com 5 partidas ou mais. Depois, todos descem <b>1 rank</b> e recomeça.</div></div>`;
     },
     x1k() {
-      const d = board[kind], ln = r => `<button class="ln1${r.me ? ' eu' : ''}" data-a="perfil:${r.t}"><strong>${mil(r.pos)}º</strong>${av(r.c, 33, r.me ? 'faz1' : 'fam1')}<b class="fx1">${esc(r.me ? eu() : r.n)}</b>${emb(r.p, 37)}<span class="vt1">${mil(r.w)}<small>${r.w === 1 ? 'vitória' : 'vitórias'}</small></span>${kind === 'g' && r.pos <= 10 ? `<span class="pm1">${im('mel')}${X1C.top[r.pos - 1]}</span>` : ''}</button>`;
-      const pod = i => { const r = d.rows[i]; return `<div class="pp${i + 1}">${r ? `<button data-a="perfil:${r.t}">${av(r.c, i ? 52 : 64, r.me ? 'faz1' : ['fam1', 'frx1', 'fvd1'][i])}<b>${esc(r.me ? eu() : r.n)}</b><small>${nome(r.p)}</small></button>` : ''}<div class="deg1"><strong>${i + 1}º</strong>${kind === 'g' ? `<span>${im('mel')}${X1C.top[i]}</span>` : ''}</div></div>`; };
+      const d = board[kind], ln = r => `<button class="ln1${r.me ? ' eu' : ''}" data-a="perfil:${r.t}"><strong>${mil(r.pos)}º</strong>${av(r.c, 38, 'fam1', r.me ? 'me' : r.t)}<b class="fx1">${esc(r.me ? eu() : r.n)}${Visual.titulo(r.me ? 'me' : r.t)}</b>${emb(r.p, 37)}<span class="vt1">${mil(r.w)}<small>${r.w === 1 ? 'vitória' : 'vitórias'}</small></span>${kind === 'g' && r.pos <= 10 ? `<span class="pm1">${im('mel')}${X1C.top[r.pos - 1]}</span>` : ''}</button>`;
+      const pod = i => { const r = d.rows[i]; return `<div class="pp${i + 1}">${r ? `<button data-a="perfil:${r.t}">${av(r.c, i ? 52 : 64, 'fam1', r.me ? 'me' : r.t)}<b>${esc(r.me ? eu() : r.n)}</b>${Visual.titulo(r.me ? 'me' : r.t)}<small>${nome(r.p)}</small></button>` : ''}<div class="deg1"><strong>${i + 1}º</strong>${kind === 'g' ? `<span>${im('mel')}${X1C.top[i]}</span>` : ''}</div></div>`; };
       const rest = d && d !== 'erro' ? d.rows.slice(3) : [];
       const mio = d === 'erro' ? nonet : !d ? wait : (d.rows.length ? `<div class="pod1">${pod(1)}${pod(0)}${pod(2)}</div>` : `<div class="vz1"><b>${kind === 'r' && me && me.pts == null ? 'Você ainda não tem rank' : 'Ninguém com rank ainda'}</b><small>São 10 partidas para ganhar o seu</small></div>`) +
         rest.map((r, i) => (i && r.pos > rest[i - 1].pos + 1 ? '<div class="pt1">• • •</div>' : '') + ln(r)).join('');
@@ -136,7 +136,7 @@ const X1 = (() => {
     },
   };
   function premioMes(q) { const a = Loja.parse(X1C.ranks[rk(q.p)][1]), t = X1C.top[q.pos - 1] || 0; return [(a.mel || 0) + t ? 'mel ' + ((a.mel || 0) + t) : '', a.coins ? 'moedas ' + a.coins : ''].filter(Boolean).join(' + '); }
-  function paint(id) { const el = $('#' + id), y = el.scrollTop; el.innerHTML = R[id](); el.scrollTop = y; }
+  function paint(id) { const el = $('#' + id), y = el.scrollTop; el.innerHTML = R[id](); el.scrollTop = y; if (id === 'x1v' && !M.solo) Visual.partida(M.id); Visual.busca(); }
   function show(id) { const el = $('#' + id); el.hidden = false; paint(id); el.scrollTop = 0; }
   const hide = id => { $('#' + id).hidden = true; };
   const closeAll = () => OV.forEach(hide);

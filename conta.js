@@ -9,7 +9,7 @@ const Conta = (() => {
   const inSenha = (novo, t = 'Senha') => `<label>${t}<input name="senha" type="password" autocomplete="${novo ? 'new' : 'current'}-password" minlength="${novo ? 8 : 1}" maxlength="72" required>${novo ? '<small>Pelo menos 8 letras ou números</small>' : ''}</label>`;
   const inCod = '<label>Código<input name="cod" class="cod" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required></label>';
   const T = {
-    inicio: () => ['Guarde seu formigueiro', `<div class="pf-av big">${Colony.face(G.save().color || 0)}</div><p>Trocou de celular? Entre na conta e tudo volta: fases, moedas, poderes e formigas.</p><button type="button" class="goo" data-v="google">${GOOGLE}Continuar com Google</button>` +
+    inicio: () => ['Guarde seu formigueiro', `<div class="pf-av big">${Visual.peca(Visual.meu())}</div><p>Trocou de celular? Entre na conta e tudo volta: fases, moedas, poderes e formigas.</p><button type="button" class="goo" data-v="google">${GOOGLE}Continuar com Google</button>` +
       (Online.email ? '<div class="ou"><span>ou</span></div><button type="button" class="go" data-v="criar">Criar conta com e-mail</button><button type="button" class="lk" data-v="entrar">Já tenho conta</button>' : '') + '<button type="button" class="lk fraco" data-v="fechar">Agora não</button>'],
     criar: () => ['Criar conta', inEmail() + inSenha(true) + '<button class="go">Criar conta</button><button type="button" class="lk" data-v="entrar">Já tenho conta</button>'],
     entrar: () => ['Entrar', inEmail() + inSenha(false) + '<button class="go">Entrar</button><button type="button" class="lk" data-v="esqueci">Esqueci a senha</button><button type="button" class="lk" data-v="criar">Criar conta nova</button>'],
