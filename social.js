@@ -123,7 +123,7 @@ const Social = (() => {
         else if (!d.me && kind === 'g') foot = '<div class="pe obs">Vença uma fase para entrar no ranking deste mês.</div>';
       }
       const nome = !off() && !s.name ? '<button class="bt y nm2" data-a="nome">Escolha seu nome para aparecer no ranking</button>' : '';
-      return `<div class="in fixo"><div class="bar"><b>Ranking</b><button class="wal" data-a="pontos">Pontos ?</button><span class="wal">${dias()}</span></div><button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>${tabs}${nome}<div class="lista">${body}</div>${foot}</div>`;
+      return `<div class="in fixo"><div class="bar"><b>Ranking</b><button class="wal" data-a="pontos">Pontos ?</button><span class="wal">${dias()}</span></div><div class="ambs"><button class="cd amb" data-a="amigos">🤝<b>Amigos</b><i class="dot amdot" hidden></i><span>›</span></button><button class="cd amb" data-a="equipe">${im('escudo')}<b>Equipe</b><i class="dot eqdot" hidden></i><span>›</span></button></div>${tabs}${nome}<div class="lista">${body}</div>${foot}</div>`;
     },
     pontos() {
       const N = [['e', 'Fácil'], ['n', 'Normal'], ['h', 'Difícil'], ['v', 'Muito difícil']];
@@ -163,7 +163,7 @@ const Social = (() => {
       return `<div class="in"><div class="bar">${back}<b>${me ? 'Meu perfil' : 'Perfil'}</b>${me ? '<button class="wal" data-a="editar">Editar</button>' : ''}</div>
       <div class="tp"><${me ? 'button data-a="visu" aria-label="Mudar meu visual"' : 'div'} class="vgr">${face(p.c, me ? 'me' : p.t)}</${me ? 'button' : 'div'}><div class="nmm">${p.queen ? crown : ''}${esc(n)}</div>${tit(me ? 'me' : p.t)}<small>Fase ${me ? s.level : p.l}${p.since ? ' · joga desde ' + mes(p.since) : ''}</small></div>
       ${me ? `<button class="cd amb vbt" data-a="visu">🎨<b>Meu visual<small>${Visual.total() ? `${mil(Visual.total())} para pegar!` : `${mil(Visual.tenho())} de ${mil(Visual.todos())} coletados`}</small></b><i class="dot"${Visual.total() ? '' : ' hidden'}></i><span>›</span></button>` : ''}${me && !Online.logged ? '<button class="cd amb cta" data-a="conta">🔒<b>Guarde seu progresso<small>Crie sua conta ou entre</small></b><span>›</span></button>' : ''}${me ? '<button class="cd amb" data-a="amigos">🤝<b>Meus amigos</b><i class="dot amdot" hidden></i><span>›</span></button>' : ''}
-      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}${me ? Visual.colecao() : ''}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
+      <div class="tt">Troféus de ranking</div>${est(p)}${tms(me ? s.tm || [] : p.tm || [])}${me ? Visual.colecao() : ''}${Equipe.perfil(p.eq)}<div class="tt">Melhores tempos das fases</div><div class="tops"><div>${im('trofeu')}<span><b>${p.r1 == null ? '–' : mil(p.r1)}</b><small>${p.r1 === 1 ? 'fase' : 'fases'} em 1º lugar</small></span></div><div>${im('trofeu-bronze')}<span><b>${p.r3 == null ? '–' : mil(p.r3)}</b><small>${p.r3 === 1 ? 'fase' : 'fases'} entre os 3 primeiros</small></span></div></div>${nums(l)}${me ? '<button class="bt y l vst" data-a="stats">Ver todas as estatísticas</button>' : ''}
       <div class="cd cq"><div class="cqt"><b>Conquistas</b><span>${tot} de ${ALL.length}</span></div>${med.length ? `<div class="mds">${med.map(medal).join('')}</div>` : `<small>${me ? 'Vença fases para ganhar suas medalhas.' : 'Nenhuma medalha ainda.'}</small>`}${me ? `<button class="bt ${rd ? 'g' : 'y'} s" data-a="conq">${rd ? `Pegar prêmios (${rd})` : 'Ver todas'}</button>` : ''}</div>
       ${me ? '' : `<div class="two"><button class="bt g fx st" data-a="adicionar"${p.friend || p.asked ? ' disabled' : ''}>${p.friend ? 'Amigos ✓' : p.asked ? 'Pedido enviado' : 'Adicionar'}</button><button class="bt p fx st" data-a="desafiar">Desafiar</button></div>${p.friend ? '<button class="no" data-a="remover">Remover dos amigos</button>' : ''}`}</div>`;
     },
@@ -186,6 +186,7 @@ const Social = (() => {
       ${sec('x1', [[z('x1j'), 'partidas'], [z('x1v'), 'vitórias'], [z('x1m'), 'maior sequência']])}<div class="sts umq"><div><small>Melhor rank</small><b>${q.x1p == null ? 'Ainda sem rank' : X1.rankNome(q.x1p)}</b></div></div>
       ${sec('Desafios', [[n(dw), 'desafios do dia'], [n((s.tm || []).length), 'meses perfeitos'], [z('ch'), 'desafios de amigos']])}
       ${sec('Coleção e ganhos', [[n(s.level - 1 + dw), 'desenhos completos'], [n((s.fb || 0) + (q.bx || 0)), 'baús abertos'], [z('ms'), 'missões'], [z('go'), 'ouro ganho', im('moeda')], [z('me'), 'mel ganho', im('mel')], [t ? n(t.v) : '–', 'vídeos vistos', im('video')]])}
+      ${Equipe.numeros(G.save().eqs || {}, sec)}
       ${sec('Amigos e presença', [[n(s.nf || 0), 'amigos'], [z('lv'), 'vidas enviadas'], [t ? n(t.d) : '–', 'dias jogados']])}
       <div class="obs">${prof && prof.since ? 'Você joga desde ' + mes(prof.since) + '. ' : ''}Blocos, caixas, poderes, x1, ouro e mel começaram a ser contados agora.${t ? '' : ' Sem internet, alguns números ficam com –.'}</div></div>`;
     },
@@ -213,7 +214,7 @@ const Social = (() => {
   async function openProf(t) {
     prof = null; show('perfil');
     if (!t && off()) { prof = localMe(); paint('perfil'); return; }
-    try { if (!t) await G.sync(); const [p, tp] = await Promise.all([rpc('profile', { p_tag: t || null }), rpc('level_tops', { p_tag: t || null }).catch(() => null)]); prof = p ? { ...p, ...tp } : 'erro'; } catch (e) { prof = t ? 'erro' : localMe(); }
+    try { if (!t) await G.sync(); const [p, tp, eq] = await Promise.all([rpc('profile', { p_tag: t || null }), rpc('level_tops', { p_tag: t || null }).catch(() => null), rpc('team_stats', { p_tag: t || null }).catch(() => null)]); prof = p ? { ...p, ...tp, eq } : 'erro'; } catch (e) { prof = t ? 'erro' : localMe(); }
     paint('perfil');
   }
   const localMe = () => ({ me: true, g: 0, s: 0, b: 0, best: null, queen: Loja.isQueen() });      // sem internet o próprio perfil ainda abre
@@ -276,7 +277,7 @@ const Social = (() => {
     tab(k) { kind = k; paint('rank'); $('#rank .lista').scrollTop = 0; loadBoard(); },
     again() { data = {}; if (!$('#perfil').hidden) { $('#perfil').hidden = true; } if (!$('#rank').hidden) { paint('rank'); loadBoard(); } if (!$('#amigos').hidden) { paint('amigos'); loadSoc(); } },
     reon() { delete G.save().noSync; G.persist(); data = {}; soc = null; if (!$('#rank').hidden) show('rank'); if (!$('#amigos').hidden) show('amigos'); },
-    visu: () => Visual.show(), passe: () => { closeAll(); Loja.show('passe'); }, pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), stats: () => { show('stats'); totais(); }, perfil: t => openProf(t),
+    equipe: () => Equipe.show(), visu: () => Visual.show(), passe: () => { closeAll(); Loja.show('passe'); }, pontos: () => show('pontos'), amigos: () => { $('#perfil').hidden = true; show('amigos'); }, conta: () => Conta.open(), rainha: () => Loja.show('rainha'), convite: () => show('convite'), conq: () => show('conq'), stats: () => { show('stats'); totais(); }, perfil: t => openProf(t),
     nome: () => G.askName(() => { G.sync().then(() => { data = {}; loadBoard(true); }); paint('rank'); }),
     editar() { $('#prof').hidden = false; G.renderProf(); },
     pegar: () => act(pegar), pedir: () => act(pedir),
@@ -339,6 +340,7 @@ const Social = (() => {
     init, show, win, flush, news, add, stats: st, lifeButtons, readInvite, closeAll, mine: () => openProf(null), openProfile: t => openProf(t),
     edited() { if (!$('#perfil').hidden) openProf(null); },
     reset() { soc = null; socAt = 0; data = {}; prof = null; tot = null; Visual.reset(); },
+    presentes: () => soc && soc.gifts ? soc.gifts.length : 0, pegarVidas: pegar,
     boot() { readInvite(); tryPrize(); },
     queen: () => rpc('test_queen').then(ok => { if (ok) { data = {}; return news(); } }).catch(() => {}),
     isOpen: () => Visual.isOpen() || OV.some(id => !$('#' + id).hidden),

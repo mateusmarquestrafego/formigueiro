@@ -37,6 +37,9 @@ const VISUAL = {
     ['Desafio do dia', [['pontual', 'Pontual', 'r', 'Vença 30 desafios do dia', 'des', 30], ['mesperfeito', 'Mês Perfeito', 'e', 'Complete todos os dias de um mês', 'mes', 1], ['anoperfeito', 'Ano Perfeito', 'm', 'Complete 12 meses', 'mes', 12]]],
     ['Dias jogados', [['dacasa', 'Da Casa', 'c', 'Jogue em 30 dias', 'dias', 30], ['fiel', 'Fiel', 'e', 'Jogue em 100 dias', 'dias', 100], ['prehistorico', 'Pré-Histórico', 'm', 'Jogue em 365 dias', 'dias', 365]]],
     ['Amigos', [['genteboa', 'Gente Boa', 'c', 'Mande 20 vidas', 'vidas', 20], ['popular', 'Popular', 'r', 'Tenha 10 amigos', 'amigos', 10], ['recrutador', 'Recrutador', 'e', 'Traga 5 amigos até a fase 10', 'conv', 5]]],
+    ['Equipe', [['missaocumprida', 'Missão Cumprida', 'c', 'Complete 1 missão com a equipe', 'eqf', 1], ['carregouotime', 'Carregou o Time', 'r', 'Termine 1 semana em 1º na equipe', 'eq1', 1], ['motor', 'Motor da Equipe', 'e', 'Termine 5 semanas em 1º na equipe', 'eq1', 5],
+      ['timenascostas', 'Time nas Costas', 'l', 'Faça metade da missão da equipe', 'eqc', 1], ['tricampeao', 'Tricampeão', 'l', '3 semanas seguidas em 1º na equipe', 'eqs', 3], ['invenciveis', 'Invencível', 'l', 'Complete 15 missões com a equipe', 'eqf', 15],
+      ['exercito', 'Exército de Um', 'm', 'Faça metade da missão 5 vezes', 'eqc', 5], ['lendadotime', 'Lenda do Time', 'm', 'Termine 20 semanas em 1º na equipe', 'eq1', 20]]],
     ['Ouro', [['cofrinho', 'Cofrinho', 'r', 'Ganhe 50.000 de ouro', 'ouro', 50000], ['magnata', 'Magnata', 'l', 'Ganhe 500.000 de ouro', 'ouro', 500000]]],
     ['Passe Rainha', [['majestade', 'Vossa Majestade', 'm', 'Só no Passe Rainha', 'rainha', 1]]],
     ['Secretos', [['coruja', 'Coruja', 'r', 'Vença 10 fases de madrugada', 'cj', 10, 1], ['azarado', 'Azarado', 'c', 'Perca 10 vezes seguidas', 'az', 10, 1], ['triz', 'Por um Triz', 'e', 'Vença 10 fases depois de continuar', 'tz', 10, 1]]],
@@ -124,13 +127,14 @@ const Visual = (() => {
   for (const tp of ['a', 'f']) VISUAL.mes[tp].forEach(x => ITENS[tp].push({ ...x, nome: (tp === 'a' ? A : M)[x.id][0] }));
   for (const tp in ITENS) ITENS[tp].forEach(x => { if (x.mes) x.d = 'Só no passe de ' + MESES[x.mes.split('-')[1] - 1]; });
   const vis = () => { const s = G.save(); return s.vis || (s.vis = { a: 'classica', f: 'madeira', t: '', got: [] }); };
-  const est = () => Social.stats(), num = () => G.save().vn || {};
+  const est = () => Social.stats(), num = () => G.save().vn || {}, eqs = () => G.save().eqs || {};
   const CONTA = {
     fase: () => G.save().level - 1, bh: () => est().bh || 0, horas: () => Math.floor((num().s || 0) / 3600), des: () => (G.save().dw || []).length, x1v: () => est().x1v || 0,
     rec: () => Object.keys(G.save().best || {}).length, conq: () => (G.save().ach || []).length, r1: () => num().r1 || 0, seq: () => est().sm || 0, bl: () => est().bl || 0, boss: () => Social.bosses(),
     lenda: () => (est().x1p != null && X1.rankNome(est().x1p) === 'Lenda' ? 1 : 0), podio: () => (G.save().tro || {}).t || 0, camp: () => (G.save().tro || {}).g || 0,
     pod: () => ['slot', 'shuffle', 'grab', 'vacuum'].reduce((a, k) => a + (est()['p_' + k] || 0), 0), ima: () => est().p_vacuum || 0, mes: () => (G.save().tm || []).length, dias: () => num().d || 0,
     vidas: () => est().lv || 0, amigos: () => G.save().nf || 0, conv: () => G.save().ni || 0, ouro: () => est().go || 0, cj: () => est().cj || 0, az: () => est().azm || 0, tz: () => est().tz || 0,
+    eq1: () => eqs().eq1 || 0, eqs: () => eqs().eqs || 0, eqc: () => eqs().eqc || 0, eqf: () => eqs().eqf || 0,      // semanas na equipe: contadas pelo servidor
     rainha: () => { if (Loja.isQueen()) est().rq = 1; return est().rq || 0; },      // quem teve o passe fica com o visual para sempre
   };
   const tem = (tp, x) => (!x.n && !x.mel && !x.mes) || vis().got.includes(tp + '.' + x.id);
