@@ -44,6 +44,8 @@ const Salas = (() => {
   const ov = () => sl().ov, nasceu = () => !!ov() && G.now() >= ov().f;
   const abertas = () => KS.filter(aberta);
   const dot = () => !!G && vit() > 0 && (cheia('ouro') || nasceu() || abertas().some(cheia));
+  // quanto falta (ms) para o primeiro trabalho terminar; 0 = já terminou ou ninguém trabalhando
+  function quando() { if (!G || !vit() || dot()) return 0; const l = ['ouro', ...abertas()].filter(k => (k === 'ouro' ? livres() : em(k)) > 0).map(k => sl().k[k].t + horas()); if (ov()) l.push(ov().f); return l.length ? Math.max(0, Math.min(...l) - G.now()) : 0; }
   const fmt = ms => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; };
 
   // ---------- cena ----------
@@ -205,5 +207,5 @@ const Salas = (() => {
     $('#sala').addEventListener('keydown', e => { const b = e.target.closest('[data-p]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (manda(aba, em(aba) + +b.dataset.p)) { passo(); G.persist(); } } });
     ['pointerup', 'pointercancel', 'blur'].forEach(v => window.addEventListener(v, solta));
   }
-  return { init, paint, open, close, dot, rec, falta, ouroFalta, contaTudo, total, gasta: (k, n) => { sl().r[k] = rec(k) - n; }, isOpen: () => !$('#col').hidden };
+  return { init, paint, open, close, dot, quando, rec, falta, ouroFalta, contaTudo, total, gasta: (k, n) => { sl().r[k] = rec(k) - n; }, isOpen: () => !$('#col').hidden };
 })();

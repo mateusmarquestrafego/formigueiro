@@ -155,7 +155,7 @@ const Avisos = (() => {
     (function tenta() {
       if (fase !== 'espera') return; if (G.inGame()) { fase = ''; return; }
       if ((!G.online() || !pronto) && Date.now() - t0 < 2500) { setTimeout(tenta, 200); return; }      // notícia e evento chegam da internet
-      if (!G.livre() || document.hidden) { setTimeout(tenta, 500); return; }
+      if (!G.livre() || document.hidden || Push.temIr()) { setTimeout(tenta, 500); return; }
       fase = 'anuncios'; lista = anuncios(); n = 0; mostra();
     })();
   }
@@ -177,5 +177,7 @@ const Avisos = (() => {
     $('#avPop').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && !b.disabled) toca(b.dataset.v, b); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) longe = Date.now(); else if (longe && Date.now() - longe > AVISOS.voltouMin * 60000 && !G.inGame()) abrir(); });
   }
-  return { init, nota, nao, some, depois, premio, moedas, atrasado, abrir, isOpen, segura };
+  // a pessoa entrou tocando num aviso do celular: vai direto ao lugar e os pop-ups vêm depois
+  function some2() { fase = ''; $('#avPop').hidden = true; visto2.clear(); setTimeout(abrir, 1500); }
+  return { init, some2, nota, nao, some, depois, premio, moedas, atrasado, abrir, isOpen, segura };
 })();

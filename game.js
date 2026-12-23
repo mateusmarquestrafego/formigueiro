@@ -2026,6 +2026,7 @@
     refreshHud();
     if (recoverPending) setTimeout(() => { if (screen === 'hub' && $('#modal').hidden) offerRecover(); }, 450);
     else setTimeout(maybeAutoCheckin, 600);
+    Push.plano(); setTimeout(Push.pede, 3200);
   }
   function setTab(name) {
     if (name === 'shop') Loja.show('shop'); else $('#shop').hidden = true;
@@ -2044,7 +2045,7 @@
       title: 'Ajustes', text: '', extra: volumePanel(),
       buttons: [
         ...(Online.on ? [{ label: Online.logged ? 'Minha conta' : 'Criar conta ou entrar', cls: 'conta', onClick: () => { hideModal(); if (Online.logged) { renderProf(); $('#prof').hidden = false; } else Conta.open(); } }] : []),
-        ...(Online.on ? [{ label: 'Resgatar cupom', cls: 'ghost', onClick: () => { hideModal(); Central.show('cupom'); } }, { label: 'Ajuda', cls: 'ghost', onClick: () => { hideModal(); Central.show('ajuda'); } }] : []),
+        ...(Online.on ? [{ label: 'Avisos no celular', cls: 'ghost', onClick: () => { hideModal(); Push.abre(); } }, { label: 'Resgatar cupom', cls: 'ghost', onClick: () => { hideModal(); Central.show('cupom'); } }, { label: 'Ajuda', cls: 'ghost', onClick: () => { hideModal(); Central.show('ajuda'); } }] : []),
         { label: 'Fechar', onClick: hideModal },
       ],
     });
@@ -3179,13 +3180,16 @@
     note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
   // nada aberto por cima da tela inicial
   const hubLivre = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !Conta.isOpen() && $('#hmenu').hidden && !document.querySelector('.ad-mock');
-  const hubFree = () => hubLivre() && !Avisos.isOpen();
+  const hubFree = () => hubLivre() && !Avisos.isOpen() && !Push.isOpen();
   Avisos.init({ save: () => save, refresh: refreshHud, toast, sfx, svg: boosterSvg, names: BOOSTER_NAMES, livre: hubLivre, inGame: () => screen === 'game', seco: () => !!(S && S.dry), online: () => ckOnline, play: () => playLevel(save.level),
     venceu: () => !!(screen === 'game' && S && S.state === 'won'), meio: () => (screen === 'game' ? Math.max(210, Math.min(L.by + L.bh / 2, innerHeight * .5)) : innerHeight * .45),
     ouro: () => save.coins - coinHold, solta: q => { coinHold = Math.max(0, coinHold - q); }, infTx: () => (Loja.isQueen() ? '' : fmtLong(Loja.infLeft())),
     checkin: () => ckCanClaim(), viuCheckin: () => { if (save.ck) { save.ck.auto = ckToday().day; persist(); } }, abreCheckin: () => openCheckin(false),
     missoes: () => msProntas() > 0, abreMissoes: () => $('#btnMissoes').click(), formigueiro: () => $('#btnFormigueiro').click(),
     acabou: () => { if (hubLivre() && !Loja.hub(false)) setTimeout(maybeAutoCheckin, 400); } });
+  Push.init({ save: () => save, persist, sfx, toast, showModal, hideModal, today: ckToday, free: hubFree, livre: hubLivre, inGame: () => screen === 'game', premio: () => (ckOnline ? !ckCanClaim() : null),
+    vidasEm: () => { tickLives(); return Loja.infLives() || save.lives >= MAX_LIVES ? 0 : Math.max(0, save.livesAt - Date.now()) + (MAX_LIVES - 1 - save.lives) * vidaMs(); },
+    formigueiro: () => $('#btnFormigueiro').click(), checkin: () => openCheckin(false) });
   Salas.init({ save: () => save, persist, now: colNow, hold: () => coinHold, refresh: refreshHud, sync: syncTime, needOnline: ckNeedOnline, ad, soon: syncSoon, sfx, toast, sparks, floatPlus, confetti: confettiBurst, showModal, hideModal, names: BOOSTER_NAMES, give: giveReward, poderes: () => Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]), loja: () => setTab('shop') });
   Melhora.init({ save: () => save, persist, sfx, sparks, soon: syncSoon, voltou: () => { Salas.paint(); refreshHud(); } });
   Visual.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, sparks, soon: syncSoon, showModal, hideModal });
@@ -3253,7 +3257,7 @@
   if (quitMid) toast('Você saiu no meio da fase: ' + (Loja.infLives() ? '' : '−1 ❤️ e ') + 'a sequência zerou', 3200);
   if (meio) perguntaMeio();
   bootOnline();
-  readChallengeLink(); Avisos.abrir();
+  readChallengeLink(); setTimeout(Push.vai, 1800); Avisos.abrir();
   Social.boot(); Eventos.boot(); Equipe.lerConvite(); X1.boot();
   syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && !Avisos.isOpen() && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Fases.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
   requestAnimationFrame(frame);
