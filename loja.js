@@ -32,6 +32,7 @@ const LOJA = {
   // mês que não estiver aqui usa o passe comum
   passeMes: {
     '2027-1': { tema: 'Animais', cor: ['#a9dc6a', '#4f9a3a', '#22561f'], borda: '#1f4a18', itens: { '1:1': 'a.raposa', '1:2': 'a.leao', '25:0': 't.fera', '25:1': 'f.patas', '25:2': 't.reidaselva', '50:2': 'f.juba' } },
+    '2027-2': { tema: 'Delícias', cor: ['#ffb8d6', '#e2579a', '#8c1f55'], borda: '#7a1848', itens: { '1:1': 'a.cupcake', '1:2': 'a.reibolo', '25:0': 't.bocadoce', '25:1': 'f.sorvete', '25:2': 't.docelenda', '50:2': 'f.bolo' } },
   },
   passeExtra: { cada: 300, premio: 'moedas 100' },         // terminou o passe: a cada tantas folhas, um baú extra
   pularNivel: 40,                                          // mel para subir 1 nível do passe
