@@ -1999,7 +1999,7 @@
   function setGameUi(on) {
     $('#hud').hidden = !on; $('#boosters').hidden = !on;
     $('#hub').hidden = on; $('#tabbar').hidden = on; $('#hmenu').hidden = true;
-    if (on) { Social.closeAll(); Equipe.close(); Central.close(); Eventos.closeAll(); X1.closeAll(); $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
+    if (on) { Social.closeAll(); Equipe.close(); Central.close(); Chat.close(); Eventos.closeAll(); X1.closeAll(); $('#shop').hidden = true; $('#colecao').hidden = true; $('#banner').hidden = true; }
     if (!on) $('#hook').hidden = true;
     $('#winCard').hidden = true;
   }
@@ -2020,7 +2020,7 @@
         setTimeout(() => b.classList.remove('bump'), 700);
         confettiBurst(70);
         setTimeout(() => { if (screen === 'hub') floatPlus($('#btnFormigueiro'), '🐜 +1'); }, 900);
-        setTimeout(() => { if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Eventos.isOpen()) Loja.hub(true); }, 1500);
+        setTimeout(() => { if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Eventos.isOpen()) Loja.hub(true); }, 1500);
         setTimeout(maybeAskGoogle, 2600); setTimeout(X1.liberou, 2200);
       }
     });
@@ -2406,7 +2406,7 @@
   // abre sozinho na 1ª visita ao lobby do dia (online, prêmio ainda não pego)
   function maybeAutoCheckin() {
     if (screen !== 'hub' || !ckCanClaim() || !save.tutorialDone) return;
-    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || document.querySelector('.ad-mock')) return;
+    if (save.ck.auto === ckToday().day || !$('#modal').hidden || recoverPending || !$('#ck').hidden || !$('#ms').hidden || !$('#col').hidden || !$('#chal').hidden || !$('#shr').hidden || !$('#prof').hidden || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || Chat.isOpen() || document.querySelector('.ad-mock')) return;
     openCheckin(true);
   }
   $('#btnCheckin').addEventListener('click', () => openCheckin(false));
@@ -2783,7 +2783,7 @@
   // convite: na fase 11 e depois a cada 15 fases; nunca por cima de outra janela
   function maybeAskGoogle() {
     if (!Online.on || Online.logged || save.level < 11 || save.level < (save.noGoogle || 0)) return;
-    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
+    if (screen !== 'hub' || !$('#modal').hidden || recoverPending || chPending || ['#ck', '#ms', '#col', '#chal', '#shr', '#prof'].some(q => !$(q).hidden) || Loja.isOpen() || X1.isOpen() || Eventos.isOpen() || Hoje.isOpen() || Conta.isOpen() || !$('#hmenu').hidden || Social.isOpen() || Equipe.isOpen() || Central.isOpen() || Chat.isOpen() || document.querySelector('.ad-mock')) { setTimeout(maybeAskGoogle, 1500); return; }
     save.noGoogle = save.level + 15; persist(); Conta.open();
   }
   // ---- perfil ----
@@ -2802,10 +2802,10 @@
   $('#pfEdit').addEventListener('click', () => { sfx('tap'); askName(() => { renderProf(); syncSoon(); }); });
   $('#pfIn').addEventListener('click', () => { sfx('tap'); Conta.open(); });
   $('#pfOut').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Sair da conta?', text: 'O progresso continua neste celular e guardado na conta.', buttons: [
-    { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Equipe.reset(); Central.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
+    { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Equipe.reset(); Central.reset(); Chat.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
   $('#pfDel').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Apagar meus dados?', text: 'Apaga do servidor sua conta, seu progresso guardado e seus recordes. Não dá para desfazer. O jogo neste celular continua.', buttons: [
-    { label: 'Apagar para sempre', cls: 'danger', onClick: async () => { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Equipe.reset(); Central.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } } },
+    { label: 'Apagar para sempre', cls: 'danger', onClick: async () => { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Equipe.reset(); Central.reset(); Chat.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } } },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
   // ---- melhores tempos da fase (na vitória) ----
   let topId = 0;
@@ -3190,7 +3190,7 @@
     svg: boosterSvg, names: BOOSTER_NAMES, now: colNow, today: ckToday, online: () => ckOnline, needOnline: ckNeedOnline, sync: () => {}, 
     note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
   // nada aberto por cima da tela inicial
-  const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
+  const hubFree = () => screen === 'hub' && !recoverPending && !chPending && $('#modal').hidden && ['#ck', '#ms', '#col', '#chal', '#shr', '#prof', '#colecao'].every(q => $(q).hidden) && !Loja.isOpen() && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Eventos.isOpen() && !Hoje.isOpen() && !X1.isOpen() && !document.querySelector('.ad-mock');
   Salas.init({ save: () => save, persist, now: colNow, hold: () => coinHold, refresh: refreshHud, sync: syncTime, needOnline: ckNeedOnline, ad, soon: syncSoon, sfx, toast, sparks, floatPlus, confetti: confettiBurst, showModal, hideModal, names: BOOSTER_NAMES, give: giveReward, poderes: () => Object.keys(POWER_AT).filter(k => save.level >= POWER_AT[k]), loja: () => setTab('shop') });
   Melhora.init({ save: () => save, persist, sfx, sparks, soon: syncSoon, voltou: () => { Salas.paint(); refreshHud(); } });
   Visual.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, sfx, toast, sparks, soon: syncSoon, showModal, hideModal });
@@ -3201,6 +3201,7 @@
   Eventos.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, showModal, hideModal, free: hubFree, ad, playDay,
     play: () => playLevel(save.level), hubNow: showHubNow, sync: syncNow, soon: syncSoon, clock: fmtClock, copy: t => navigator.clipboard.writeText(t) });
   Equipe.init({ save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, free: hubFree, confetti: confettiBurst, sync: syncNow, maxLives: MAX_LIVES, lives: () => { tickLives(); return save.lives; }, copy: t => navigator.clipboard.writeText(t) });
+  Chat.init({ askName, save: () => save, refresh: refreshHud, sfx, toast, showModal, hideModal, sync: syncNow });
   Central.init({ save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, confetti: confettiBurst, versao: () => String(window.FMG_V || ''), relayout: () => { hub.cv = null; } });
   Hoje.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, sync: syncSoon,
     play: () => playLevel(save.level), checkin: () => openCheckin(false), note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
@@ -3258,7 +3259,7 @@
   bootOnline();
   readChallengeLink();
   Social.boot(); Eventos.boot(); Equipe.lerConvite(); X1.boot();
-  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
+  syncTime().then(() => { Eventos.tick(); Hoje.tick(); if (screen === 'hub' && $('#modal').hidden && !Social.isOpen() && !Equipe.isOpen() && !Central.isOpen() && !Chat.isOpen() && !Eventos.isOpen()) Loja.hub(false); setTimeout(maybeAutoCheckin, 400); });
   requestAnimationFrame(frame);
 
   // para testes no console

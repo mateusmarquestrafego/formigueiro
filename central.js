@@ -55,21 +55,30 @@ const Central = (() => {
   async function load(force) {
     if (off()) { if (tela === 'correio' && isOpen()) { d = 'erro'; paint(); } return; }
     if (!force && Date.now() - at < 600000) return;
-    try { d = await rpc('inbox'); at = Date.now(); G.save().nws = d.news.slice(0, 5); G.persist(); } catch (e) { if (!d) d = 'erro'; }
+    try { d = await rpc('inbox'); at = Date.now(); G.save().nws = d.news.slice(0, 5); G.persist(); } catch (e) { suspensa(e); at = Date.now(); if (!d) d = 'erro'; }
     if (isOpen() && tela === 'correio') paint(); if (d === 'erro' && !isOpen()) d = null; barra(); G.refresh();
   }
   // faixa da tela inicial
   function barra() {
     const el = $('#btnNews'), l = G.save().level < CENTRAL.noticiasFase ? [] : news().slice(0, 4).map(n => n.t), pd = Loja.passeDias();
     if (l.length && pd <= 3 && !Loja.isQueen()) l.push(pd === 1 ? 'Último dia do passe!' : `Passe: últimos ${pd} dias`);
+    if (!l.length && G.save().level >= CENTRAL.noticiasFase) l.push('Bem-vindo ao Formigueiro!');
+    $('#btnChat').hidden = !Online.on || G.save().level < CENTRAL.noticiasFase;
     const h = l.map(t => `<b>${esc(t)}</b>`).join('<i>•</i>'); el.querySelector('.dot').hidden = !news().some(n => n.id > (G.save().nw || 0));
     if (h === faixa) return; const mudou = !!h !== !!faixa; faixa = h; el.hidden = !h;
     const tr = el.querySelector('.tr'); tr.innerHTML = h ? `<span>${h}<i>•</i></span>`.repeat(l.join('').length < 45 ? 4 : 2) : ''; tr.style.animationDuration = Math.max(9, l.join('   ').length * .22) * (l.join('').length < 45 ? 2 : 1) + 's';
     if (mudou) G.relayout();
   }
+  // conta suspensa pelo dono: explica o motivo (o jogo sem internet continua)
+  let avisou = false;
+  function suspensa(e) {
+    if (!/conta suspensa/.test((e && e.message) || '')) return false;
+    if (!avisou) { avisou = true; setTimeout(() => { avisou = false; }, 60000); rpc('my_ban').then(b => G.showModal({ title: 'Conta suspensa', cls: 'top', text: (b && b.r ? 'Motivo: ' + b.r + '. ' : '') + (b && b.u ? 'Volta em ' + new Date(b.u).toLocaleDateString('pt-BR') + '. ' : '') + 'Suas fases continuam, mas rankings, equipe, x1 e chat ficam fechados.', buttons: [{ label: 'Entendi', onClick: G.hideModal }] })).catch(() => {}); }
+    return true;
+  }
   async function act(f) {
     if (busy) return; busy = true;
-    try { if (off()) throw 0; await f(); } catch (e) { G.toast(navigator.onLine === false || !e ? 'Conecte-se à internet para isso' : 'Não deu certo. Tente de novo.', 1900); }
+    try { if (off()) throw 0; await f(); } catch (e) { if (!suspensa(e)) G.toast(navigator.onLine === false || !e ? 'Conecte-se à internet para isso' : 'Não deu certo. Tente de novo.', 1900); }
     busy = false;
   }
   const erro = t => { const e = $('#ceErro'); if (e) e.textContent = t; G.sfx('err'); };
@@ -99,8 +108,8 @@ const Central = (() => {
     G.showModal({ title: `Denunciar ${nome}`, extra: x, cls: 'top', text: 'Qual é o problema?', buttons: [...(equipe ? [0, 2] : [0, 1, 2]).map(k => ({ label: CENTRAL.motivos[k], onClick: () => manda(k) })), { label: 'Voltar', cls: 'ghost', onClick: G.hideModal }] });
   }
   return {
-    show, close, isOpen, denuncia, barra, novas,
-    tick: () => load(false),
+    show, close, isOpen, denuncia, barra, novas, suspensa,
+    tick: () => { barra(); return load(false); },
     reset() { d = null; at = 0; },
     init(api) {
       G = api;
