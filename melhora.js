@@ -3,7 +3,7 @@
 // Formiga veloz não vale em desafio, Desafio do dia e x1; no recorde de tempo ela não dá vantagem (o relógio da fase acompanha).
 const MELHORA = {
   max: 10,
-  preco: [150, 250, 400, 600, 900, 1300, 1800, 2500, 3500, 5000],      // ouro de cada nível, igual para todas
+  preco: [150, 250, 400, 600, 900, 1300, 1800, 5000, 8000, 12000],      // ouro de cada nível, igual para todas
   recurso: [0, 0, 0, 20, 40, 60, 90, 130, 180, 250],      // do nível 4 em diante, também o recurso da sala (rec: ver salas.js)
   geleia: [0, 0, 0, 0, 0, 0, 0, 2, 4, 6],                  // níveis 8, 9 e 10: geleia real
   itens: [

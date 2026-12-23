@@ -2973,7 +2973,7 @@
     return save.ms;
   }
   const msReward = i => i === 0 ? { coins: 15 } : i === 1 ? { coins: 30 } : { b: [MS_POW[msState().p % 4]] };
-  const msChestRw = () => ({ coins: 50, b: [MS_POW[(msState().p + 2) % 4]] });
+  const msChestRw = () => ({ coins: 100 });
   const msFull = m => m.n >= MS_KINDS[m.k].of;
   function msCanClaim() {
     const st = msState();

@@ -12,9 +12,9 @@ const HOJE = {
     ['v', 'video', 'Assistir 5 vídeos', 5],
   ],
   tarefa: 'moedas 20',                           // prêmio de cada tarefa ao clicar em Pegar
-  bau: 'moedas 300 + gancho 1 + mel 5',
-  semana: { baus: 5, premio: 'moedas 1000 + embaralhar 1 + vaga 1 + gancho 1 + mel 20' },
-  tempo: [[1, 'moedas 5'], [5, 'moedas 15'], [15, 'moedas 30'], [30, 'moedas 60'], [60, 'moedas 150 + embaralhar 1']],     // minutos
+  bau: 'moedas 300 + mel 5',
+  semana: { baus: 5, premio: 'moedas 1000 + embaralhar 1 + vaga 1 + gancho 1 + mel 10' },
+  tempo: [[1, 'moedas 5'], [5, 'moedas 15'], [15, 'moedas 30'], [30, 'moedas 60'], [60, 'moedas 200']],     // minutos
   graca: 10,                                     // o tempo só conta com formiga andando, mais estes segundos para pensar
   bolinhaVideo: true,                            // bolinha vermelha fica acesa até a pessoa ver o último vídeo do dia
   videos: [[2, 'moedas 20'], [5, 'moedas 60 + embaralhar 1'], [10, 'moedas 150 + gancho 1']],

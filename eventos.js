@@ -9,7 +9,7 @@ const EVENTOS = {
   corridaMeta: 15,
   dia: 'moedas 100',
   diaSeguidos: [7, 30],                                          // a cada 7 dias vencidos em seguida, no próprio dia: 30 de mel
-  mesPerfeito: 300,                                              // mel de quem ganhou os selos do mês sem falhar nenhum dia
+  mesPerfeito: 150,                                              // mel de quem ganhou os selos do mês sem falhar nenhum dia
   selos: [[10, 'bau0', 'moedas 150 + gancho 1'], [20, 'bau1', 'moedas 300 + gancho 1 + ima 1'], [30, 'bau3', 'moedas 1000 + gancho 2 + ima 2 + vaga 2']],   // o último vale o mês inteiro em fevereiro
   temas: ['Animais', 'Delícias', 'Jardim', 'Espaço', 'Natureza', 'Fundo do mar', 'Tesouros', 'Pássaros', 'Borboletas', 'Monstrinhos', 'Arte', 'Magia'],     // janeiro a dezembro (desenhos em dia.js)
   migalhas: [2, 3, 5, 8],                                        // fácil, normal, difícil, muito difícil
