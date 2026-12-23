@@ -743,7 +743,7 @@
     const albums = collectionAlbums(catId, collectionIndex().byCat.get(catId));
     const ai = Math.max(0, albums.findIndex(a => a.includes(S.n))), al = albums[ai] || [S.n];
     const got = al.filter(L => L < save.level).length;
-    $('#winAlbum').textContent = (cat ? cat.icon + ' ' + cat.name : '') + (albums.length > 1 ? ' · Álbum ' + (ai + 1) : '');
+    $('#winAlbum').textContent = (cat ? cat.name : '') + (albums.length > 1 ? ' · Álbum ' + (ai + 1) : '');
     $('#winAlbumNum').textContent = got + ' de ' + al.length;
     const bar = $('#winAlbumBar');
     bar.style.transition = 'none'; bar.style.width = (Math.max(0, got - 1) / al.length * 100) + '%';
@@ -768,7 +768,7 @@
     for (const [txt, from, to] of steps) {
       later(at, () => { pill.textContent = txt; pill.hidden = false; pill.className = 'pop'; sfx('star'); });
       later(at + 700, () => { pill.className = 'fly'; });
-      later(at + 1000, () => { pill.hidden = true; countUp(coinsEl, to, 0, from); coinsEl.parentElement.classList.remove('boost'); void coinsEl.offsetWidth; coinsEl.parentElement.classList.add('boost'); });
+      later(at + 1000, () => { pill.hidden = true; countUp(coinsEl, to, 0, from); const cx = coinsEl.closest('.win-coins'); cx.classList.remove('boost'); void coinsEl.offsetWidth; cx.classList.add('boost'); });
       at += 1550;
     }
     later(at, () => { paintStreak(stk, n, true); sfx('star'); });
@@ -784,7 +784,7 @@
     const cfg = S.cfg, rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const w = rows[0].length, h = rows.length;
     const st = $('#winStage').getBoundingClientRect();
-    const maxW = Math.min(st.width - 70, 280), maxH = st.height - 120;     // moldura + plaquinha + folga
+    const maxW = Math.min(st.width - 70, innerWidth >= 700 ? 420 : 280), maxH = st.height - (innerHeight <= 640 ? 74 : 104);     // moldura + plaquinha + folga
     const cell = Math.max(1, Math.min(maxW / w, maxH / h));
     const dpr = Math.min(3, window.devicePixelRatio || 1), px = cell * dpr;
     const cv = $('#winArt');
@@ -1369,7 +1369,7 @@
   function cubePaths(xy, s, col) {
     const px = v => Math.round(v * DPR) / DPR;
     const dp = n => Math.max(1, Math.round(n * DPR)) / DPR;     // medida em pixels inteiros
-    const gap = dp(Math.max(1, s * 0.08)), lip = dp(s * 0.13), hl = dp(s * 0.09), hg = px(gap / 2);
+    const gap = dp(s < 4 ? 0 : Math.max(1, s * 0.08)), lip = dp(s * 0.13), hl = dp(s * 0.09), hg = px(gap / 2);
     const Rr = s * 0.14, base = new Path2D(), light = new Path2D(), face = new Path2D();
     const rect = (P, X, Y, Wd, Ht, R) => {
       R = Math.max(0, Math.min(R, Wd / 2, Ht / 2));
@@ -2082,9 +2082,10 @@
     const rows = cfg.rows.slice(LEVEL_PAD, -LEVEL_PAD).map(r => r.slice(LEVEL_PAD, -LEVEL_PAD));
     const W = rows[0].length, H = rows.length;
     // com a barra da sequência acima do botão, a plaquinha sobe para não ficar por baixo dela
-    const top = $('#btnNews').hidden ? Math.round($('.hub-row').getBoundingClientRect().bottom) + 30 : Math.round($('#btnNews').getBoundingClientRect().bottom) + 24, bottom = CH - ((save.streak || 0) >= 1 ? 280 : 222);
+    const top = $('#btnNews').hidden ? Math.round($('.hub-row').getBoundingClientRect().bottom) + 30 : Math.round($('#btnNews').getBoundingClientRect().bottom) + 24, bp = $('#btnPlay'), borda = Math.max(0, CH - bp.offsetTop - bp.offsetHeight - 110),      // borda = espaço da barra de gestos do celular
+      bottom = CH <= 680 ? $('#hubInfo').getBoundingClientRect().top - 18 : CH - borda - ((save.streak || 0) >= 1 ? 280 : 222);
     // moldura sempre quadrada, do mesmo tamanho em toda fase; o desenho fica no meio
-    const w = Math.round(Math.max(120, Math.min(CW - 72, 330, bottom - top))), h = w, pad = 12;
+    const w = Math.round(Math.max(96, Math.min(CW - 72, CW >= 700 && CH >= 1000 ? 480 : 330, bottom - top))), h = w, pad = w < 200 ? 6 : 12;
     const cs = Math.max(2, Math.min(14, Math.floor(Math.min((w - pad * 2) / W, (h - pad * 2) / H) * DPR) / DPR));
     // A plaquinha é desenhada direto na tela a cada quadro (como as formigas), sem imagem
     // pronta no meio: no iPhone a cópia da imagem pronta saía borrada.
@@ -2094,7 +2095,7 @@
     hub.w = w; hub.h = h; hub.cw = CW; hub.ch = CH; hub.level = save.level; hub.dpr = DPR;
     const bf = $('#btnFases'); bf.hidden = save.level < 2;
     hub.rect = { x: Math.round((CW - w) / 2), y: Math.round(top + Math.max(0, bottom - top - h) / 2), w, h };
-    Object.assign(bf.style, { left: hub.rect.x + 'px', top: hub.rect.y + 'px', width: w + 'px', height: h + 'px' }); bf.querySelector('span').hidden = !!save.fzv || save.level < 3;
+    Object.assign(bf.style, { left: hub.rect.x + 'px', top: hub.rect.y + 'px', width: w + 'px', height: h + 'px' }); bf.querySelector('span').hidden = !!save.fzv || save.level < 3 || w < 170;
     const pal = [...cols];
     hub.ants = Array.from({ length: 6 }, (_, i) => ({ u0: i / 6 + Math.random() * 0.05, col: pal[Math.floor(Math.random() * pal.length)] || '#e5484d' }));
     // etiqueta de dificuldade e tamanho
@@ -2540,9 +2541,10 @@
     const r = (save.rec || {})[st.n];
     el.innerHTML = '';
     const a = document.createElement('span'), b = document.createElement('span');
-    a.textContent = '⏱ ' + fmtClock(st.time) + (st.helped ? ' com ajuda' : '');
-    if (r) { b.textContent = st.newRec ? (Online.on ? '🏆 Seu melhor tempo!' : '🏆 Novo recorde! ' + recName(r)) : '🏆 Recorde ' + fmtClock(r.t) + ' · ' + recName(r); b.className = st.newRec ? 'new' : ''; }
-    else b.textContent = '🏆 Sem recorde ainda';
+    a.innerHTML = Loja.img('relogio'); b.innerHTML = Loja.img('trofeu');
+    a.append(fmtClock(st.time) + (st.helped ? ' com ajuda' : ''));
+    if (r) { b.append(st.newRec ? (Online.on ? 'Seu melhor tempo!' : 'Novo recorde! ' + recName(r)) : 'Recorde ' + fmtClock(r.t) + ' · ' + recName(r)); b.className = st.newRec ? 'new' : ''; }
+    else b.append('Sem recorde ainda');
     el.append(a, b);
   }
   // desenha a figura num canvas; hidden = só a silhueta com um "?"
@@ -2814,15 +2816,16 @@
     el.hidden = !Online.on || (save.noSync && !Online.logged) || n > 1000 || navigator.onLine === false;
     if (el.hidden) return;
     const line = (pos, name, ms, me) => { const r = document.createElement('div'); if (me) r.className = 'me'; for (const [t, x] of [['b', pos], ['span', name], ['i', ms]]) { const k = document.createElement(t); k.textContent = x; r.appendChild(k); } return r; };
-    el.replaceChildren(line('🏆', 'Buscando os melhores…', ''));
+    const vaga = (l, t) => { while (l.length < 3) { const r = line(l.length + 1, l.length ? '' : t, ''); r.className = 'vz'; l.push(r); } return l; };      // sempre 3 linhas: a janela não pula quando os nomes chegam
+    el.replaceChildren(...vaga([], 'Buscando os melhores…'));
     try {
       if (mine) await sendRecords();
       const r = await Online.call('top_records', { p_level: n });
       if (id !== topId) return;
       const rows = r.top.map((t, i) => line(i + 1, t.me ? myName() : t.n, fmtClock(t.ms), t.me));
       if (r.me && r.me.pos > 3) rows.splice(2, 1, line(r.me.pos, myName(), fmtClock(r.me.ms), true));
-      el.replaceChildren(...(rows.length ? rows : [line('🏆', 'Ninguém marcou tempo ainda', '')]));
-    } catch (e) { if (id === topId) el.replaceChildren(line('🏆', 'Sem conexão para ver os melhores', '')); }
+      el.replaceChildren(...vaga(rows, 'Ninguém marcou tempo ainda'));
+    } catch (e) { if (id === topId) el.replaceChildren(...vaga([], 'Sem conexão para ver os melhores')); }
   }
   window.addEventListener('online', () => syncSoon(2000));
   document.addEventListener('visibilitychange', () => { if (document.hidden) { guardaMeio(); syncNow(); } });
@@ -3097,7 +3100,7 @@
   let hubStreakShown = -1;
   function refreshHud() {
     $('#lvl').textContent = S && S.dd ? 'Dia ' + S.dd.d : 'Fase ' + (S ? S.n : save.level);
-    const curto = n => n >= 100000 ? Math.floor(n / 1000) + ' mil' : n.toLocaleString('pt-BR');
+    const curto = n => n >= 1e6 ? (Math.floor(n / 1e4) / 100).toLocaleString('pt-BR') + ' mi' : n >= 100000 ? Math.floor(n / 1000) + ' mil' : n.toLocaleString('pt-BR');
     const coinsHtml = '<i class="coin"></i>' + curto(save.coins - coinHold);
     // vidas: 5 corações (os que faltam ficam apagados) e o tempo da próxima ao lado
     const livesHtml = Loja.infLives() ? `<span class="lvinf">${Loja.img('vida')}∞${Loja.isQueen() ? '' : ' ' + fmtLong(Loja.infLeft())}</span>` : `<span class="lvn">${Loja.img('vida')}<b>${Math.max(0, save.lives - Avisos.segura.v)}</b></span>` + (save.lives >= MAX_LIVES ? '<span class="lt">Cheio</span>' : '') +
