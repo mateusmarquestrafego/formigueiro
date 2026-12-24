@@ -1395,52 +1395,58 @@
     c.fillStyle = p.col; c.fill(p.face);
   }
 
-  // formiga vista de cima: abdômen, tórax e cabeça na cor da caixa, contorno escuro,
-  // 6 patas que alternam (andar de verdade), antenas e olhos. Virada para +x.
+  // Formiga realista vista de cima, virada para +x: o corpo é uma imagem 3D neutra
+  // (arte/formiga-topo.webp) tingida com a cor da caixa; as 6 patas são desenhadas aqui,
+  // porque alternam para andar de verdade. O corpo já tingido fica guardado no tamanho da tela.
+  const antImg = new Image(), antCorpo = new Map();
+  antImg.src = 'arte/formiga-topo.webp';
+  function antBody(col, w) {
+    const k = col + w;
+    let c = antCorpo.get(k);
+    if (c) return c;
+    if (!antImg.complete || !antImg.naturalWidth) return null;
+    if (antCorpo.size > 150) antCorpo.clear();
+    // reduz pela metade até chegar perto do tamanho final (sem serrilhado)
+    let src = antImg, sw = 512;
+    while (sw / 2 >= w) {
+      const m = document.createElement('canvas'); m.width = sw / 2; m.height = sw * 3 / 16;
+      m.getContext('2d').drawImage(src, 0, 0, m.width, m.height); src = m; sw /= 2;
+    }
+    c = document.createElement('canvas'); c.width = w; c.height = Math.ceil(w * 3 / 8);
+    const g = c.getContext('2d'), put = () => g.drawImage(src, 0, 0, c.width, c.height);
+    put();
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.16; put();      // brilho, para as cores escuras não sumirem
+    g.globalCompositeOperation = 'destination-in'; g.globalAlpha = 1; put();
+    antCorpo.set(k, c);
+    return c;
+  }
   function drawAnt(x, y, s, col, ang, leg, moving) {
-    const dark = shade(col, -0.65), lw = Math.max(1.2, s * 0.12);
+    const W = s * 3.4, u = s * 1.1, body = antBody(col, Math.max(8, Math.round(W * DPR)));
     ctx.save();
     ctx.translate(x, y);
     // sombra
-    ctx.fillStyle = 'rgba(40,20,5,.22)';
-    ctx.beginPath(); ctx.ellipse(s * 0.1, s * 0.35, s * 1.15, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(40,20,5,.2)';
+    ctx.beginPath(); ctx.ellipse(s * 0.1, s * 0.35, s * 1.25, s * 0.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.rotate(ang);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = dark; ctx.lineWidth = lw * 1.2;
     // patas: trípode alternado (1ª e 3ª de um lado com a 2ª do outro)
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#2a1a1c'; ctx.lineWidth = Math.max(1.1, u * 0.14);
     const ph = moving ? leg : 0;
+    ctx.beginPath();
     for (let j = -1; j <= 1; j++) {
       for (const side of [-1, 1]) {
-        const sw = Math.sin(ph + (j === 0 ? Math.PI : 0) + (side > 0 ? Math.PI : 0)) * s * 0.3;
-        const bx = j * s * 0.22;
-        ctx.beginPath();
-        ctx.moveTo(bx, 0);
-        ctx.lineTo(bx + j * s * 0.25 + sw * 0.5, side * s * 0.5);
-        ctx.lineTo(bx + j * s * 0.55 + sw, side * s * 0.95);
-        ctx.stroke();
+        const sw = Math.sin(ph + (j === 0 ? Math.PI : 0) + (side > 0 ? Math.PI : 0)) * u * 0.24;
+        ctx.moveTo(u * (0.03 + j * 0.15), side * u * 0.1);
+        ctx.lineTo(u * (0.03 + j * 0.34) + sw * 0.5, side * u * 0.44);
+        ctx.lineTo(u * (0.03 + j * 0.64) + sw, side * u * 0.78);
       }
     }
-    // antenas
-    ctx.lineWidth = lw * 0.8;
-    for (const side of [-1, 1]) {
-      const wig = moving ? Math.sin(leg * 0.7 + side) * s * 0.08 : 0;
-      ctx.beginPath(); ctx.moveTo(s * 0.75, side * s * 0.12);
-      ctx.quadraticCurveTo(s * 1.05, side * s * 0.45 + wig, s * 1.3, side * s * 0.38 + wig); ctx.stroke();
-    }
-    // corpo
-    ctx.strokeStyle = dark; ctx.lineWidth = lw;
-    const part = (cx, rx, ry, fill) => { ctx.beginPath(); ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); };
-    // cabeça e tórax marrom-escuro (formiga de verdade); o abdômen leva a cor da caixa
-    // corpo inteiro na cor da caixa, com contorno escuro (fica legível até a formiga branca)
-    part(-s * 0.62, s * 0.5, s * 0.42, col);
-    part(0, s * 0.27, s * 0.23, shade(col, -0.1));
-    part(s * 0.56, s * 0.36, s * 0.34, col);
-    // brilho e olhos
-    ctx.fillStyle = 'rgba(255,255,255,.45)';
-    ctx.beginPath(); ctx.ellipse(-s * 0.78, -s * 0.15, s * 0.2, s * 0.1, -0.3, 0, Math.PI * 2); ctx.fill();
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s * 0.7, side * s * 0.15, s * 0.12, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(s * 0.75, side * s * 0.15, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.stroke();
+    if (body) ctx.drawImage(body, -W / 2, -W * 3 / 16, W, W * 3 / 8);
+    else {   // a imagem ainda não chegou
+      ctx.fillStyle = col;
+      for (const [cx, rx, ry] of [[-0.86, 0.55, 0.38], [0, 0.3, 0.18], [0.56, 0.32, 0.3]]) { ctx.beginPath(); ctx.ellipse(u * cx, 0, u * rx, u * ry, 0, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.restore();
   }
