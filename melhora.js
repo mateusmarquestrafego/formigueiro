@@ -4,7 +4,7 @@
 const MELHORA = {
   max: 10,
   preco: [150, 250, 400, 600, 900, 1300, 1800, 5000, 8000, 12000],      // ouro de cada nível, igual para todas
-  recurso: [0, 0, 0, 20, 40, 60, 90, 130, 180, 250],      // do nível 4 em diante, também o recurso da sala (rec: ver salas.js)
+  recurso: [5, 10, 15, 20, 40, 60, 90, 130, 180, 250],      // recurso da sala de cada melhoria (rec: ver salas.js); a melhoria abre junto com a sala
   geleia: [0, 0, 0, 0, 0, 0, 0, 2, 4, 6],                  // níveis 8, 9 e 10: geleia real
   itens: [
     { k: 'veloz', rec: 'com', nome: 'Formiga veloz', d: 'Andam mais rápido', img: 'veloz', cor: ['#ff8a70', '#d02a3c', '#7c1020'], passo: 3 },            // % por nível
@@ -12,7 +12,7 @@ const MELHORA = {
     { k: 'mina', rec: 'ene', nome: 'Mina rica', d: 'Ouro com o jogo fechado', img: 'picareta', cor: ['#7cc9ff', '#2a6fdc', '#123c8a'], passo: 5 },       // %
     { k: 'dep', rec: 'ene', nome: 'Depósito grande', d: 'Trabalham mais tempo', img: 'bau0a', cor: ['#c99bff', '#7a35da', '#3f1287'], passo: 0.5, base: 3 },      // horas
     { k: 'faro', rec: 'cog', nome: 'Faro fino', d: 'Chance de achar poder', img: 'trevo', cor: ['#a6ec74', '#2f9a3c', '#125a20'], passo: 1, base: 3 },    // %
-    { k: 'vida', rec: 'cog', nome: 'Coração forte', d: 'Vida volta mais rápido', img: 'vida', cor: ['#ffa3c4', '#d63a7c', '#7d123f'], passo: -45, base: 1800, fase: 30 },      // segundos
+    { k: 'vida', rec: 'cog', nome: 'Coração forte', d: 'Vida volta mais rápido', img: 'vida', cor: ['#ffa3c4', '#d63a7c', '#7d123f'], passo: -45, base: 1800 },      // segundos
   ],
 };
 const Melhora = (() => {
@@ -28,13 +28,13 @@ const Melhora = (() => {
     return (k === 'faro' ? '' : '+') + v + '%';
   };
   const mil = n => n.toLocaleString('pt-BR');
-  const aberta = x => G.save().level >= (x.fase || 0);
+  const aberta = x => Salas.aberta(x.rec);
   const custo = x => { const n = nv(x.k); return { ouro: MELHORA.preco[n], rec: MELHORA.recurso[n], gel: MELHORA.geleia[n] }; };
   const pode = x => { if (!aberta(x) || nv(x.k) >= MELHORA.max) return false; const c = custo(x); return G.save().coins >= c.ouro && Salas.rec(x.rec) >= c.rec && Salas.rec('gel') >= c.gel; };
   const dot = () => !!G && MELHORA.itens.some(pode);
   function cartao(x) {
     const n = nv(x.k), fim = n >= MELHORA.max, ab = aberta(x), c = fim ? null : custo(x), ped = (img, v, ok) => v ? `<span class="mhp${ok ? '' : ' nao'}"><img src="arte/${img}.webp" alt="">${mil(v)}</span>` : '';
-    const bt = !ab ? `<span class="bt mhx">Abre na fase ${x.fase}</span>` : fim ? '<span class="bt y">No máximo!</span>' :
+    const bt = !ab ? `<span class="bt mhx">Abre na fase ${SALAS.salas[x.rec].fase}</span>` : fim ? '<span class="bt y">No máximo!</span>' :
       `<button class="bt g${pode(x) ? '' : ' mhs'}" data-m="${x.k}" aria-label="Melhorar ${x.nome}">${ped('moeda', c.ouro, G.save().coins >= c.ouro)}${ped(SALAS.salas[x.rec].img, c.rec, Salas.rec(x.rec) >= c.rec)}${ped('geleia', c.gel, Salas.rec('gel') >= c.gel)}</button>`;
     return `<div class="mhc${ab ? '' : ' mhl'}${fim ? ' fim' : ''}" data-c="${x.k}" style="--a:${x.cor[0]};--b:${x.cor[1]};--k:${x.cor[2]}"><i class="mhr"></i><span class="nv">Nv ${n}</span><img class="im" src="arte/${x.img}.webp" alt="" draggable="false">` +
       `<strong class="nm">${x.nome}</strong><small>${x.d}</small><div class="ef">${txt(x.k, n)}${fim ? '' : ` <span>›</span> <strong>${txt(x.k, n + 1)}</strong>`}</div>` +

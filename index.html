@@ -8,7 +8,7 @@
        antiga do jogo. Ao abrir, confere version.txt (sem cache) e, se mudou, recarrega. -->
   <script>
     (function () {
-      var V = window.FMG_V = '129';
+      var V = window.FMG_V = '130';
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
         v = (v || '').trim();
         if (!v || v === V) return;
@@ -24,20 +24,20 @@
   <link rel="apple-touch-icon" href="icones/icone-180.png">
   <meta name="apple-mobile-web-app-title" content="Formigueiro">
   <title>Formigueiro</title>
-  <link rel="stylesheet" href="style.css?v=129">
-  <link rel="stylesheet" href="loja.css?v=129">
-  <link rel="stylesheet" href="social.css?v=129">
-  <link rel="stylesheet" href="eventos.css?v=129">
-  <link rel="stylesheet" href="hoje.css?v=129">
-  <link rel="stylesheet" href="x1.css?v=129">
-  <link rel="stylesheet" href="visual.css?v=129">
-  <link rel="stylesheet" href="melhora.css?v=129">
-  <link rel="stylesheet" href="salas.css?v=129">
-  <link rel="stylesheet" href="equipe.css?v=129">
-  <link rel="stylesheet" href="central.css?v=129">
-  <link rel="stylesheet" href="fases.css?v=129">
-  <link rel="stylesheet" href="avisos.css?v=129">
-  <link rel="stylesheet" href="janelas.css?v=129">
+  <link rel="stylesheet" href="style.css?v=130">
+  <link rel="stylesheet" href="loja.css?v=130">
+  <link rel="stylesheet" href="social.css?v=130">
+  <link rel="stylesheet" href="eventos.css?v=130">
+  <link rel="stylesheet" href="hoje.css?v=130">
+  <link rel="stylesheet" href="x1.css?v=130">
+  <link rel="stylesheet" href="visual.css?v=130">
+  <link rel="stylesheet" href="melhora.css?v=130">
+  <link rel="stylesheet" href="salas.css?v=130">
+  <link rel="stylesheet" href="equipe.css?v=130">
+  <link rel="stylesheet" href="central.css?v=130">
+  <link rel="stylesheet" href="fases.css?v=130">
+  <link rel="stylesheet" href="avisos.css?v=130">
+  <link rel="stylesheet" href="janelas.css?v=130">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -259,7 +259,7 @@
   </div>
   <!-- seu formigueiro: formigas trabalham sozinhas e a pessoa recolhe -->
   <div id="col" hidden>
-    <div id="colScroll"><div class="scn"><svg id="colScene" viewBox="0 0 390 796"></svg><div id="colPins"></div></div></div>
+    <div id="colScroll"><div class="scn"><div id="colScene"></div><div id="colPins"></div></div></div>
     <div class="cot"><button id="colClose" aria-label="Voltar">‹</button><strong>Seu Formigueiro</strong><span id="colCoins"><img src="arte/moeda.webp" alt=""><b></b></span><div id="colRs"></div></div>
     <div class="coc"><div class="col1"><img src="arte/formiga0.webp" alt=""><div id="colTxt"></div><span id="colGot"></span></div>
       <div class="col2"><button class="sb g" id="colGo">Recolher</button><button class="sb az" id="colDbl"><img src="arte/video.webp" alt="">Em dobro</button><button class="sb y" id="colMh">Melhorias<i class="dot" hidden></i></button></div></div>
@@ -278,31 +278,31 @@
     <div class="card"><h2></h2><div class="extra"></div><p></p><div class="btns"></div></div>
   </div>
 
-  <script src="audio.js?v=129"></script>
-  <script src="art.js?v=129"></script>
-  <script src="artgen.js?v=129"></script>
-  <script src="levels.js?v=129"></script>
-  <script src="fases.js?v=129"></script>
-  <script src="dia.js?v=129"></script>
-  <script src="x1mapas.js?v=129"></script>
-  <script src="ads.js?v=129"></script>
-  <script src="colony.js?v=129"></script>
-  <script src="online.js?v=129"></script>
-  <script src="conta.js?v=129"></script>
-  <script src="loja.js?v=129"></script>
-  <script src="visual.js?v=129"></script>
-  <script src="melhora.js?v=129"></script>
-  <script src="salas.js?v=129"></script>
-  <script src="equipe.js?v=129"></script>
-  <script src="central.js?v=129"></script>
-  <script src="chat.js?v=129"></script>
-  <script src="fases.tela.js?v=129"></script>
-  <script src="social.js?v=129"></script>
-  <script src="eventos.js?v=129"></script>
-  <script src="hoje.js?v=129"></script>
-  <script src="x1.js?v=129"></script>
-  <script src="avisos.js?v=129"></script>
-  <script src="push.js?v=129"></script>
-  <script src="game.js?v=129"></script>
+  <script src="audio.js?v=130"></script>
+  <script src="art.js?v=130"></script>
+  <script src="artgen.js?v=130"></script>
+  <script src="levels.js?v=130"></script>
+  <script src="fases.js?v=130"></script>
+  <script src="dia.js?v=130"></script>
+  <script src="x1mapas.js?v=130"></script>
+  <script src="ads.js?v=130"></script>
+  <script src="colony.js?v=130"></script>
+  <script src="online.js?v=130"></script>
+  <script src="conta.js?v=130"></script>
+  <script src="loja.js?v=130"></script>
+  <script src="visual.js?v=130"></script>
+  <script src="melhora.js?v=130"></script>
+  <script src="salas.js?v=130"></script>
+  <script src="equipe.js?v=130"></script>
+  <script src="central.js?v=130"></script>
+  <script src="chat.js?v=130"></script>
+  <script src="fases.tela.js?v=130"></script>
+  <script src="social.js?v=130"></script>
+  <script src="eventos.js?v=130"></script>
+  <script src="hoje.js?v=130"></script>
+  <script src="x1.js?v=130"></script>
+  <script src="avisos.js?v=130"></script>
+  <script src="push.js?v=130"></script>
+  <script src="game.js?v=130"></script>
 </body>
 </html>

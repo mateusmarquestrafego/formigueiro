@@ -4,14 +4,14 @@
 // Guarda em save.sl: k = relógios {t começo, m contado até, p já produzido}, a = formigas por sala, c = tamanho da sala, r = recursos, b = formigas nascidas, ov = ninhada.
 const SALAS = {
   ouro: 1,                                   // ouro por hora = ouro × raiz(formigas livres)
-  salas: {      // por = quanto cada formiga faz por hora; lug = lugares por tamanho; x, y = lugar na cena (390 × 796)
-    com: { nome: 'Despensa', fase: 10, rec: 'comida', de: 'de comida', img: 'comida', por: 0.3, lug: [10, 25, 50, 75, 100, 150, 200], x: 100, y: 308, bx: 38, by: 238, cor: ['#ff9d6b', '#d3452f', '#6b1612'] },
-    cog: { nome: 'Horta', fase: 35, rec: 'cogumelo', de: 'de cogumelo', img: 'cogumelo', por: 0.25, lug: [10, 25, 50, 75, 100, 150, 200], x: 98, y: 449, bx: 38, by: 378, cor: ['#b9ee7a', '#3f9e3a', '#14481c'] },
-    ene: { nome: 'Dormitório', o: 1, fase: 50, rec: 'energia', de: 'de energia', img: 'energia', por: 0.25, lug: [10, 25, 50, 75, 100, 150, 200], x: 292, y: 516, bx: 356, by: 470, cor: ['#8fb4ff', '#4a55d8', '#1f1c74'] },
-    gel: { nome: 'Sala da rainha', fase: 70, rec: 'geleia real', de: 'de geleia real', img: 'geleia', por: 0.022, lug: [10, 15, 20, 30, 40, 50, 60], x: 178, y: 640, bx: 70, by: 566, cor: ['#d9a6ff', '#8338d8', '#35106e'] },
+  salas: {      // por = quanto cada formiga faz por hora; lug = lugares por tamanho; x, y = lugar na cena (390 pontos de largura)
+    com: { nome: 'Despensa', fase: 10, rec: 'comida', de: 'de comida', img: 'comida', por: 0.3, lug: [10, 25, 50, 75, 100, 150, 200], x: 98, y: 313, bx: 38, by: 238, cor: ['#ff9d6b', '#d3452f', '#6b1612'] },
+    cog: { nome: 'Horta', fase: 25, rec: 'cogumelo', de: 'de cogumelo', img: 'cogumelo', por: 0.25, lug: [10, 25, 50, 75, 100, 150, 200], x: 96, y: 453, bx: 38, by: 378, cor: ['#b9ee7a', '#3f9e3a', '#14481c'] },
+    ene: { nome: 'Dormitório', o: 1, fase: 35, rec: 'energia', de: 'de energia', img: 'energia', por: 0.25, lug: [10, 25, 50, 75, 100, 150, 200], x: 294, y: 521, bx: 354, by: 446, cor: ['#8fb4ff', '#4a55d8', '#1f1c74'] },
+    gel: { nome: 'Sala da rainha', fase: 70, rec: 'geleia real', de: 'de geleia real', img: 'geleia', por: 0.022, lug: [10, 15, 20, 30, 40, 50, 60], x: 186, y: 662, bx: 78, by: 566, cor: ['#d9a6ff', '#8338d8', '#35106e'] },
   },
   aumentar: [100, 250, 500, 900, 1500, 2500],      // ouro para passar ao próximo tamanho
-  ber: { nome: 'Berçário', fase: 20, x: 292, y: 372, cor: ['#ffb3dc', '#d6479b', '#6a1450'], max: 500 },      // max = quantas podem nascer ao todo
+  ber: { nome: 'Berçário', fase: 20, x: 294, y: 377, cor: ['#ffb3dc', '#d6479b', '#6a1450'], max: 500 },      // max = quantas podem nascer ao todo
   ninhadas: [{ n: 1, min: 15, com: 10 }, { n: 5, min: 120, com: 40 }, { n: 15, min: 480, com: 100 }],
   videoMin: 30, melMin: 5,                   // vídeo adianta 30 min; 1 mel adianta 5 min
 };
@@ -51,19 +51,19 @@ const Salas = (() => {
   // ---------- cena ----------
   function paint() {
     if ($('#col').hidden) return;
-    const o = inteiro('ouro'), L = livres(), T = total(), ab = abertas(), pct = (x, y) => `left:${x / 3.9}%;top:${y / 7.96}%`;
+    const o = inteiro('ouro'), L = livres(), T = total(), ab = abertas(), pct = (x, y) => `left:calc(${x}*var(--p));top:calc(${y}*var(--p))`;
     $('#colCoins b').textContent = mil(G.save().coins - G.hold());
     const rs = ab.map(k => `<div data-s="${k}">${im(D[k].img)}<span>${mil(rec(k))}</span></div>`).join(''), pin = [], bol = [];
     for (const k of ab) {
       const n = em(k), g = inteiro(k), d = D[k];
-      pin.push(`<button class="pin${n ? '' : ' vaz'}" data-s="${k}" style="${pct(d.x, d.y)}">${im('formiga0')}${n || 'Mandar'}</button>`);
+      pin.push(`<button class="pin${n ? '' : ' vaz'}" data-s="${k}" style="${pct(d.x, d.y)};--a:${d.cor[0]};--b:${d.cor[1]}">${im('formiga0')}${n || 'Mandar'}</button>`);
       if (g > 0) bol.push(`<button class="bol${cheia(k) ? ' ch' : ''}" data-r="${k}" style="${pct(d.bx, d.by)}" aria-label="Recolher ${g} ${d.de}">${im(d.img)}<span>+${mil(g)}</span></button>`);
     }
-    if (aberta('ber')) pin.push(`<button class="pin${ov() && !nasceu() ? '' : ' vaz'}" data-s="ber" style="${pct(SALAS.ber.x, SALAS.ber.y)}">${im('ovos')}${!ov() ? 'Chocar' : nasceu() ? 'Nasceu!' : fmt(ov().f - G.now())}</button>`);
-    troca('#colRs', rs); { const c = Loja.cofre(); pin.push(`<button class="pote${c.cheia ? ' ch' : ''}" data-pote style="${pct(338, 186)}" aria-label="Formiga-pote">${im(c.img)}<span>${c.cheia ? 'Cheia!' : c.m}</span></button>`); }
+    if (aberta('ber')) pin.push(`<button class="pin${ov() && !nasceu() ? '' : ' vaz'}" data-s="ber" style="${pct(SALAS.ber.x, SALAS.ber.y)};--a:${SALAS.ber.cor[0]};--b:${SALAS.ber.cor[1]}">${im('ovos')}${!ov() ? 'Chocar' : nasceu() ? 'Nasceu!' : fmt(ov().f - G.now())}</button>`);
+    troca('#colRs', rs); { const c = Loja.cofre(); pin.push(`<button class="pote${c.cheia ? ' ch' : ''}" data-pote style="${pct(338, 188)}" aria-label="Formiga-pote">${im(c.img)}<span>${c.cheia ? 'Cheia!' : c.m}</span></button>`); }
     troca('#colPins', pin.join('') + bol.join(''));
     const q = sl().k.ouro, fim = cheia('ouro');
-    troca('#colTxt', !T ? '<b>Seu formigueiro está vazio</b><small>Vença a primeira fase para ganhar uma formiga</small>' : `<b>${mil(L)} ${L === 1 ? 'formiga livre' : 'formigas livres'}</b><small>${!L ? 'Ninguém está buscando ouro' : fim ? 'Cheio! Recolha para voltarem ao trabalho' : 'Buscando ouro · param em ' + fmt(q.t + horas() - G.now())}</small>`);
+    troca('#colTxt', !T ? '<b>Seu formigueiro está vazio</b><small>Vença a primeira fase para ganhar uma formiga</small>' : `<b>${mil(L)} ${L === 1 ? 'formiga livre' : 'formigas livres'}</b><small>${!L ? 'Ninguém está buscando ouro' : fim ? 'Cheio! Recolha para voltarem ao trabalho' : 'Buscando ouro · param em ' + fmt(q.t + horas() - G.now())}</small><span class="brr"><i style="width:${!L ? 0 : fim ? 100 : Math.max(3, Math.round((G.now() - q.t) / horas() * 100))}%"></i></span>`);
     troca('#colGot', im('moeda') + mil(o));
     $('#colGo').disabled = $('#colDbl').disabled = busy || !(o > 0 || ab.some(k => inteiro(k) > 0));
     $('#col').classList.toggle('stop', fim);
@@ -74,7 +74,7 @@ const Salas = (() => {
     G.sfx('tap'); $('#col').hidden = false; busy = false;
     Colony.mount($('#colScene')); Colony.draw(vit()); Colony.step(0);
     const r = Colony.rooms.filter(x => vit() >= x.at).pop(), sc = $('#colScroll');      // já abre na sala mais funda que a pessoa tem
-    sc.scrollTop = r ? Math.max(0, r.y * $('#colScene').clientWidth / 390 + 90 - (innerHeight - 190)) : 0;
+    sc.scrollTop = 0; paint(); if (r) sc.scrollTop = Math.max(0, $('#colScene').getBoundingClientRect().top + r.b * $('#colScene').clientWidth / 390 + 12 - $('#col .coc').getBoundingClientRect().top);
     paint(); G.refresh(); G.sync().then(paint);
     clearInterval(timer); timer = setInterval(() => { if (!busy) paint(); tempo(); }, 1000);
     last = performance.now(); requestAnimationFrame(tick);
@@ -189,7 +189,7 @@ const Salas = (() => {
     },
   };
   function init(g) {
-    G = g;
+    G = g; setTimeout(Colony.adianta, 4000); window.addEventListener('resize', () => { if (!$('#col').hidden) Colony.mede(); });
     $('#btnFormigueiro').addEventListener('click', open);
     $('#colClose').addEventListener('click', close);
     $('#colGo').addEventListener('click', () => recolhe(null, false));
@@ -207,5 +207,5 @@ const Salas = (() => {
     $('#sala').addEventListener('keydown', e => { const b = e.target.closest('[data-p]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (manda(aba, em(aba) + +b.dataset.p)) { passo(); G.persist(); } } });
     ['pointerup', 'pointercancel', 'blur'].forEach(v => window.addEventListener(v, solta));
   }
-  return { init, paint, open, close, dot, quando, rec, falta, ouroFalta, contaTudo, total, gasta: (k, n) => { sl().r[k] = rec(k) - n; }, isOpen: () => !$('#col').hidden };
+  return { init, paint, open, close, dot, quando, rec, falta, ouroFalta, aberta, contaTudo, total, gasta: (k, n) => { sl().r[k] = rec(k) - n; }, isOpen: () => !$('#col').hidden };
 })();
