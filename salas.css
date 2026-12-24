@@ -43,5 +43,4 @@
 .coc { max-width: calc(370*var(--p)); background: linear-gradient(#5b2ea6, #2b1160); color: #fff; box-shadow: inset 0 0 0 calc(3*var(--p)) #b993ff, 0 6px 18px #0009; } #colTxt small { color: #dcc8ff; } #colGot { color: #ffe27a; }
 .col1 > img { height: calc(74*var(--p)); margin: calc(-30*var(--p)) 0 -4px 0; filter: drop-shadow(0 4px 4px #0007); }
 .brr { display: block; height: calc(8*var(--p)); border-radius: 9px; background: #1b0842; margin-top: calc(5*var(--p)); overflow: hidden; } .brr i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(#ffe88a, #f7a51b); }
-.pote img { height: calc(74*var(--p)); } .pote span { background: linear-gradient(#ffc94d, #e58a10); color: #fff; text-shadow: 0 1px 1px #0007; }
 @media (prefers-reduced-motion: reduce) { .ob.br { animation: none; } }

@@ -60,7 +60,7 @@ const Salas = (() => {
       if (g > 0) bol.push(`<button class="bol${cheia(k) ? ' ch' : ''}" data-r="${k}" style="${pct(d.bx, d.by)}" aria-label="Recolher ${g} ${d.de}">${im(d.img)}<span>+${mil(g)}</span></button>`);
     }
     if (aberta('ber')) pin.push(`<button class="pin${ov() && !nasceu() ? '' : ' vaz'}" data-s="ber" style="${pct(SALAS.ber.x, SALAS.ber.y)};--a:${SALAS.ber.cor[0]};--b:${SALAS.ber.cor[1]}">${im('ovos')}${!ov() ? 'Chocar' : nasceu() ? 'Nasceu!' : fmt(ov().f - G.now())}</button>`);
-    troca('#colRs', rs); { const c = Loja.cofre(); pin.push(`<button class="pote${c.cheia ? ' ch' : ''}" data-pote style="${pct(338, 188)}" aria-label="Formiga-pote">${im(c.img)}<span>${c.cheia ? 'Cheia!' : c.m}</span></button>`); }
+    troca('#colRs', rs);
     troca('#colPins', pin.join('') + bol.join(''));
     const q = sl().k.ouro, fim = cheia('ouro');
     troca('#colTxt', !T ? '<b>Seu formigueiro está vazio</b><small>Vença a primeira fase para ganhar uma formiga</small>' : `<b>${mil(L)} ${L === 1 ? 'formiga livre' : 'formigas livres'}</b><small>${!L ? 'Ninguém está buscando ouro' : fim ? 'Cheio! Recolha para voltarem ao trabalho' : 'Buscando ouro · param em ' + fmt(q.t + horas() - G.now())}</small><span class="brr"><i style="width:${!L ? 0 : fim ? 100 : Math.max(3, Math.round((G.now() - q.t) / horas() * 100))}%"></i></span>`);
@@ -196,7 +196,7 @@ const Salas = (() => {
     $('#colDbl').addEventListener('click', () => recolhe(null, true));
     $('#colMh').addEventListener('click', () => { if (busy) return; G.sfx('tap'); Melhora.show(); });
     $('#col').addEventListener('click', e => {
-      const b = e.target.closest('[data-r],[data-s],[data-pote]'); if (!b || busy) return; if ('pote' in b.dataset) { G.sfx('tap'); Loja.show('cofre'); return; }
+      const b = e.target.closest('[data-r],[data-s]'); if (!b || busy) return;
       if (b.dataset.r) recolhe(b.dataset.r); else { G.sfx('tap'); sala(b.dataset.s); passo(); eraNasceu = nasceu(); tempo(); }
     });
     $('#sala').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { const [a, x] = b.dataset.a.split(':'); ACT[a](x); } });

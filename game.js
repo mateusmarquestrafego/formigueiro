@@ -3109,6 +3109,7 @@
     $('#coins').innerHTML = coinsHtml; $('#hubCoins').innerHTML = coinsHtml; $('#hubMel').innerHTML = Loja.img('mel') + curto(Math.max(0, (save.mel || 0) - Avisos.segura.m));
     document.querySelectorAll('.lj [data-m] b').forEach(b => { b.textContent = Math.max(0, (save.mel || 0) - Avisos.segura.m).toLocaleString('pt-BR'); });
     $('#btnHoje .dot').hidden = !Hoje.dot(); $('#btnCorreio .dot').hidden = !Central.novas(); $('#btnCorreio').hidden = !Online.on;
+    { const c = Loja.cofre(), b = $('#btnPote'), h = Loja.img(c.img) + `<span>${c.cheia ? 'Cheia!' : Loja.img('mel') + c.m}</span>`; b.hidden = save.level < 2; b.classList.toggle('ch', c.cheia); if (b._h !== h) { b._h = h; b.innerHTML = h; } }      // Formiga-pote
     if ($('#hubLives').innerHTML !== livesHtml) $('#hubLives').innerHTML = livesHtml;
     X1.botao();
     $('#btnPlayTxt').textContent = meio ? 'Continuar' : 'Fase ' + save.level;
@@ -3229,6 +3230,7 @@
   $('#hmenu').addEventListener('click', e => { if (e.target.id === 'hmenu' || e.target.closest('.hm-i, .ck-close')) $('#hmenu').hidden = true; });
   $('#btnHoje').addEventListener('click', () => Hoje.start());
   $('#btnEquipe').addEventListener('click', () => { sfx('tap'); Equipe.show(); });
+  $('#btnPote').addEventListener('click', () => { sfx('tap'); Loja.show('cofre'); });
   $('#hubMel').addEventListener('click', () => { sfx('tap'); setTab('shop'); Loja.show('shop', 'm'); });
   $('#btnEventos').addEventListener('click', () => Eventos.start('evts'));
   $('#btnPasse').addEventListener('click', () => Loja.show('passe'));
