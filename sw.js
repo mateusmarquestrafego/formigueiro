@@ -8,7 +8,7 @@ self.addEventListener('push', e => {
     if (c.k !== 'teste' && !/iPhone|iPad|Macintosh/.test(navigator.userAgent)) {
       const l = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); if (l.some(x => x.visibilityState === 'visible')) return;
     }
-    await self.registration.showNotification(c.t || 'Formigame', { body: c.b || '', icon: 'icones/icone-192.png', badge: 'icones/selo.png', tag: c.k || 'fmg', renotify: true, lang: 'pt-BR', data: c.g || 'inicio' });
+    await self.registration.showNotification(c.t || 'Formigame', { body: c.b || '', icon: 'icones/icone-192.png?v=134', badge: 'icones/selo.png?v=134', tag: c.k || 'fmg', renotify: true, lang: 'pt-BR', data: c.g || 'inicio' });
   })());
 });
 self.addEventListener('notificationclick', e => {
