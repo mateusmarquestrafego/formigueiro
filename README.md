@@ -1,4 +1,4 @@
-# Formigueiro (nome provisório)
+# Formigame
 
 Puzzle de ordenar cores. Uma imagem em pixel art é feita de cubos coloridos. O jogador põe caixas de formigas em vagas. As formigas de cada caixa buscam cubos da sua cor que estejam expostos e levam para o formigueiro.
 

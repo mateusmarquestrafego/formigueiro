@@ -79,7 +79,7 @@ const Central = (() => {
   function barra() {
     const el = $('#btnNews'), l = G.save().level < CENTRAL.noticiasFase ? [] : news().slice(0, 4).map(n => n.t), pd = Loja.passeDias();
     if (l.length && pd <= 3 && !Loja.isQueen()) l.push(pd === 1 ? 'Último dia do passe!' : `Passe: últimos ${pd} dias`);
-    if (!l.length && G.save().level >= CENTRAL.noticiasFase) l.push('Bem-vindo ao Formigueiro!');
+    if (!l.length && G.save().level >= CENTRAL.noticiasFase) l.push('Bem-vindo ao Formigame!');
     $('#btnChat').hidden = !Online.on || G.save().level < CENTRAL.noticiasFase;
     const h = l.map(t => `<b>${esc(t)}</b>`).join('<i>•</i>'); el.querySelector('.dot').hidden = !news().some(n => n.id > (G.save().nw || 0));
     if (h === faixa) return; const mudou = !!h !== !!faixa; faixa = h; el.hidden = !h;

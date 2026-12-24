@@ -304,7 +304,7 @@ const Social = (() => {
     },
     enviar: () => act(async () => {
       if (!soc) await news();
-      const text = 'Joga Formigueiro comigo! 🐜 Entre pelo meu convite e a gente ganha ouro:', url = link();
+      const text = 'Joga Formigame comigo! 🐜 Entre pelo meu convite e a gente ganha ouro:', url = link();
       if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
       await G.copy(text + ' ' + url); G.toast('Convite copiado! Cole na conversa 🐜', 2000);
     }),

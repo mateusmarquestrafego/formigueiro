@@ -196,7 +196,7 @@ const X1 = (() => {
   function parar(avisa) { if (!find) return; clearInterval(find.tick); find = null; hide('x1b'); if (avisa) rpc('cancel').catch(() => {}); }
   async function convidar() {
     if (!find || !find.room) return;
-    const url = location.origin + location.pathname + '#x=' + find.room.code, text = 'Te desafio num x1 ao vivo no Formigueiro! 🐜 Entre agora:';
+    const url = location.origin + location.pathname + '#x=' + find.room.code, text = 'Te desafio num x1 ao vivo no Formigame! 🐜 Entre agora:';
     if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await G.copy(text + ' ' + url); G.toast('Convite copiado! Cole na conversa 🐜', 2200); } catch (e) { G.toast('Toque em "Mandar o convite"', 1600); }
   }

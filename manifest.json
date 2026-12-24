@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Formigueiro",
-  "short_name": "Formigueiro",
+  "name": "Formigame",
+  "short_name": "Formigame",
   "description": "Mande as formigas limparem o pano!",
   "lang": "pt-BR",
   "start_url": "./",

@@ -62,7 +62,7 @@ const Push = (() => {
     const p = perm(), off = (info && info.off) || [], instala = iphone() && !naTela() && p === 'nao';
     const topo = instala ? '<div class="cr"><b>Coloque o jogo na tela inicial</b><span>No Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Depois abra o jogo por lá.</span></div>'
       : p === 'nao' ? '<div class="cr"><b>Este navegador não recebe avisos</b><span>Abra o jogo no Chrome.</span></div>'
-      : p === 'denied' ? '<div class="cr"><b>Os avisos estão bloqueados</b><span>Libere o Formigueiro nas notificações do seu celular.</span></div>'
+      : p === 'denied' ? '<div class="cr"><b>Os avisos estão bloqueados</b><span>Libere o Formigame nas notificações do seu celular.</span></div>'
       : !ligado ? '<button class="vd" data-p="liga">Ligar avisos</button>' : '';
     $('#avCfg').innerHTML = `<div class="pc az cfg"><i class="r"></i><button class="fx" data-p="x" aria-label="Fechar">✕</button><h2>Avisos no celular</h2><p>${ligado ? 'Escolha o que você quer receber:' : 'Saiba na hora o que acontece no jogo.'}</p>${topo}
       <div class="tps${ligado ? '' : ' off'}">${PUSH.tipos.map(t => `<div class="li">${im(t[1])}<span>${t[2]}</span><button class="sw${ligado && !off.includes(t[0]) ? ' on' : ''}" role="switch" aria-checked="${ligado && !off.includes(t[0])}" aria-label="${t[2]}" data-p="t" data-k="${t[0]}"${ligado ? '' : ' disabled'}><i></i></button></div>`).join('')}</div>

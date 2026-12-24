@@ -230,7 +230,7 @@ const Eventos = (() => {
     diafim: (_, el) => act(async () => { const o = won; if (o && o.prize) { o.prize = false; const x = G.save().dd.d[o.d]; if (x) delete x.u; G.persist(); await give(premDia({ m: o.mel }), el); } won = null; $('#diaok').hidden = true; G.hubNow(); show('evts'); show('selos'); }),
     mostrar: () => act(async () => {
       const o = won, p = pctWin(o.view), url = location.origin + location.pathname + '#dia';
-      const text = `Venci a fase extrema ${o.hoje ? 'de hoje' : `do dia ${o.d}`} no Formigueiro! 🐜${o.time ? ' Meu tempo: ' + G.clock(o.time) + '.' : ''}${p ? ` Só ${p}% conseguiram.` : ''} Duvido você passar:`;
+      const text = `Venci a fase extrema ${o.hoje ? 'de hoje' : `do dia ${o.d}`} no Formigame! 🐜${o.time ? ' Meu tempo: ' + G.clock(o.time) + '.' : ''}${p ? ` Só ${p}% conseguiram.` : ''} Duvido você passar:`;
       if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
       await G.copy(text + ' ' + url); G.toast('Copiado! Cole na conversa 🐜', 1900);
     }),

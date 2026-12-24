@@ -2644,12 +2644,12 @@
   function openShare(n, t) {
     if (!save.name) { askName(() => openShare(n, t)); return; }
     const cv = $('#shrImg'); shareCard(cv, n, t);
-    chImg = null; cv.toBlob(b => { if (b) chImg = new File([b], 'formigueiro-fase-' + n + '.png', { type: 'image/png' }); }, 'image/png');
+    chImg = null; cv.toBlob(b => { if (b) chImg = new File([b], 'formigame-fase-' + n + '.png', { type: 'image/png' }); }, 'image/png');
     $('#shr').hidden = false;
     $('#shrWho').textContent = 'Você aparece como ' + save.name;
     $('#shrGo').onclick = async () => {
       sfx('tap');
-      const link = chLink(n, t), text = `Venci a fase ${n} do Formigueiro em ${fmtClock(t)}. Duvido você fazer mais rápido! 🐜`;
+      const link = chLink(n, t), text = `Venci a fase ${n} do Formigame em ${fmtClock(t)}. Duvido você fazer mais rápido! 🐜`;
       if (navigator.share) {
         const d = { text: text + '\n' + link };
         if (chImg && navigator.canShare && navigator.canShare({ files: [chImg] })) d.files = [chImg];
@@ -2671,9 +2671,9 @@
     c.strokeStyle = 'rgba(110,64,34,.18)'; c.lineWidth = 5; for (let y = 90; y < H; y += 130) { c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(W * .3, y - 16, W * .6, y + 18, W, y); c.stroke(); }
     c.textBaseline = 'middle'; c.lineJoin = 'round';
     const tx = (s, x, y, size, fill, line, al = 'center') => { c.font = `900 ${size}px ${F}`; c.textAlign = al; if (line) { c.strokeStyle = line; c.lineWidth = size * .2; c.strokeText(s, x, y); } c.fillStyle = fill; c.fillText(s, x, y); };
-    c.font = `900 96px ${F}`; const a = c.measureText('Formi').width, b = c.measureText('gueiro').width, x0 = (W - a - b) / 2;
-    c.textAlign = 'left'; c.strokeStyle = '#5e3a1f'; c.lineWidth = 20; c.strokeText('Formigueiro', x0, 92);
-    tx('Formi', x0, 92, 96, '#ffd23a', null, 'left'); tx('gueiro', x0 + a, 92, 96, '#8fe36a', null, 'left');
+    c.font = `900 96px ${F}`; const a = c.measureText('Formi').width, b = c.measureText('game').width, x0 = (W - a - b) / 2;
+    c.textAlign = 'left'; c.strokeStyle = '#5e3a1f'; c.lineWidth = 20; c.strokeText('Formigame', x0, 92);
+    tx('Formi', x0, 92, 96, '#ffd23a', null, 'left'); tx('game', x0 + a, 92, 96, '#8fe36a', null, 'left');
     const art = document.createElement('canvas'); paintArt(art, levelConfig(n), 760, 600, false, 1.0);
     const w = art.width, h = art.height, x = (W - w) / 2, y = 180 + (640 - h) / 2;
     c.save(); c.translate(W / 2, y + h / 2); c.rotate(-0.03); c.translate(-W / 2, -(y + h / 2));

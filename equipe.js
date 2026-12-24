@@ -156,7 +156,7 @@ const Equipe = (() => {
       G.showModal({ title: r.n, text: r.d > 1 ? `Não joga há ${r.d} dias.` : '', buttons: [{ label: 'Ver perfil', onClick: () => { G.hideModal(); Social.openProfile(t); } }, { label: 'Tirar da equipe', cls: 'danger', onClick: () => { G.showModal({ title: `Tirar ${r.n}?`, text: 'Essa pessoa não vai poder voltar para esta equipe.', buttons: [{ label: 'Tirar', cls: 'danger', onClick: () => { G.hideModal(); act(async () => { await rpc('team_kick', { p_tag: t }); await load(true); }); } }, { label: 'Voltar', cls: 'ghost', onClick: G.hideModal }] }); } }, { label: 'Voltar', cls: 'ghost', onClick: G.hideModal }] });
     },
     chama: () => act(async () => {
-      const text = `Entra na minha equipe no Formigueiro! 🐜 ${d.team.n}, código ${d.team.code}:`, url = link();
+      const text = `Entra na minha equipe no Formigame! 🐜 ${d.team.n}, código ${d.team.code}:`, url = link();
       if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
       await G.copy(text + ' ' + url); G.toast('Convite copiado! Cole na conversa 🐜', 2000);
     }),

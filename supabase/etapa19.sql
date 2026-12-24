@@ -71,7 +71,7 @@ create or replace function public.push_test() returns boolean language plpgsql s
 declare u uuid := public.social_me();
 begin
   if exists (select 1 from public.push_queue where player = u and kind = 'teste' and due > now() - interval '30 seconds') then return false; end if;
-  perform public.push_add(u, 'teste', '', 'Deu certo!', 'Os avisos do Formigueiro vão chegar assim.', 'inicio', now());
+  perform public.push_add(u, 'teste', '', 'Deu certo!', 'Os avisos do Formigame vão chegar assim.', 'inicio', now());
   return exists (select 1 from public.push_queue where player = u and kind = 'teste' and not sent);
 end $$;
 
