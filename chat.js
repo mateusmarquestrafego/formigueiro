@@ -5,6 +5,7 @@
 const CHAT = {
   fase: 10, letras: 160,            // fase para escrever (a mesma de chat_send); tamanho da mensagem
   olha: 4000, parado: 12000,        // de quanto em quanto tempo busca mensagens: conversando e parado há 2 minutos
+  regras: 1,                        // versão das regras aceitas (a mesma de chat_accept em supabase/etapa21.sql)
   motivos: ['Xingamento ou ofensa', 'Ameaça ou assédio', 'Conteúdo sexual', 'Golpe ou propaganda'],
 };
 const Chat = (() => {
@@ -27,6 +28,20 @@ const Chat = (() => {
       <form id="chF"><small id="chE" role="alert"></small>${pode() ? `<div><input id="chT" maxlength="${CHAT.letras}" autocomplete="off" enterkeyhint="send" placeholder="Escreva aqui…"><button class="eb g" aria-label="Enviar"><svg viewBox="0 0 24 24"><path d="M3 20l19-8L3 4l3 7 8 1-8 1z" fill="#fff"/></svg></button></div>` : `<div class="eqm">Você pode escrever a partir da fase ${CHAT.fase}.</div>`}</form>`;
     lista(true);
   }
+  // regras do chat: aparece uma vez, na primeira abertura. Quem não aceita não entra
+  function regras() {
+    const e = document.createElement('div'); e.className = 'rgc';
+    e.innerHTML = [['balao', 'Respeite as pessoas'], ['bandeira', 'Ofensa, ameaça e conteúdo sexual dão punição'], ['escudo', 'Não passe telefone, endereço nem senha']].map(x => `<div>${im(x[0])}<b>${x[1]}</b></div>`).join('') + '<button type="button" class="rgl">Ler as regras completas</button>';
+    e.querySelector('.rgl').onclick = () => { G.sfx('tap'); Central.doc('regras'); };
+    let indo = false;
+    G.showModal({ title: 'Regras do chat', extra: e, cls: 'top rgm', text: 'Ao entrar, confirmo que tenho 18 anos ou mais, ou que meu responsável autorizou.', buttons: [
+      { label: 'Aceito e quero conversar', onClick: async () => {
+        if (indo) return; indo = true;
+        try { if (off()) throw new Error('internet'); if (!(await rpc('chat_accept', { p_v: CHAT.regras }))) throw new Error('versao'); G.save().rgc = CHAT.regras; G.persist(); G.hideModal(); if (isOpen()) { mexeu = Date.now(); paint(); busca(); } }
+        catch (x) { if (Central.suspensa(x)) { G.hideModal(); close(); } else G.toast('Não deu certo. Confira a internet.', 2000); }
+        indo = false; } },
+      { label: 'Agora não', cls: 'ghost', onClick: () => { G.hideModal(); close(); G.refresh(); } }] });
+  }
   function erro(t) { const e = $('#chE'); if (e) { e.textContent = t || ''; if (t) G.sfx('err'); } }
   async function busca() {
     clearTimeout(timer); if (!isOpen()) return; const s = sala, n = ++vez;
@@ -48,10 +63,10 @@ const Chat = (() => {
       const r = await rpc('chat_send', { p_team: sala === 't', p_text: t });
       if (r.r === 'ok') { if ($('#chT') === i) i.value = ''; G.sfx('tap'); await busca(); const l = $('#chL'); if (l) l.scrollTop = l.scrollHeight; }
       else erro(r.r === 'mudo' ? 'Você está silenciado' + (r.u ? ' até ' + new Date(r.u).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '') + '. Veja o motivo no Correio.' : DIZ[r.r] || 'Não deu certo.');
-    } catch (e) { if (!Central.suspensa(e)) erro('Não deu para enviar. Confira a internet.'); }
+    } catch (e) { if (/aceite as regras/.test(e.message || '')) { G.save().rgc = 0; G.persist(); busy = false; regras(); return; } if (!Central.suspensa(e)) erro('Não deu para enviar. Confira a internet.'); }
     busy = false; if ($('#chT')) $('#chT').focus();
   }
-  function show(s) { if (s) sala = s; mexeu = Date.now(); $('#chat').hidden = false; paint(); busca(); }
+  function show(s) { if (s) sala = s; mexeu = Date.now(); $('#chat').hidden = false; paint(); if ((G.save().rgc || 0) < CHAT.regras) regras(); else busca(); }
   function close() { $('#chat').hidden = true; clearTimeout(timer); vez++; }
   const tira = f => { for (const k of ['g', 't']) { const p = rows[k].pronto; rows[k] = rows[k].filter(f); rows[k].pronto = p; } if (isOpen()) lista(); };
   const tenta = async f => { try { await f(); } catch (e) { G.toast('Não deu certo. Tente de novo.', 1800); } };
@@ -72,7 +87,7 @@ const Chat = (() => {
     }),
   };
   return {
-    show, close, isOpen, reset() { rows = { g: [], t: [] }; nome = ''; sem = sinc = false; },
+    show, close, isOpen, reset() { rows = { g: [], t: [] }; nome = ''; sem = sinc = false; G.save().rgc = 0; },
     init(api) {
       G = api;
       $('#chat').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const [a, x] = b.dataset.a.split(':'); G.sfx('tap'); ACT[a](x); });

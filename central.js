@@ -4,7 +4,7 @@
 //  O que aparece aqui é escrito no painel.html (servidor: supabase/etapa15.sql)
 // ============================================================
 const CENTRAL = {
-  email: '',                 // quando existir o e-mail do jogo, escreva aqui: aparece na tela de Ajuda
+  email: 'bazaltogames@gmail.com',                 // quando existir o e-mail do jogo, escreva aqui: aparece na tela de Ajuda
   noticiasFase: 5,           // a faixa de notícias aparece a partir desta fase
   ajuda: [
     { t: 'Achei um bug', d: 'Travou, sumiu ou não funciona', img: 'joaninha', p: 'O que aconteceu? O que você estava fazendo?', cor: ['#ff9a5c', '#d2392c', '#7c1510'] },
@@ -56,7 +56,8 @@ const Central = (() => {
     jogar: () => topo('Como jogar') + CENTRAL.jogar.map(j => `<div class="jg"><i>${j.pw ? G.svg(j.pw) : j.cx ? CX[j.cx] : im(j.img)}</i><p><b>${j.t}</b>${j.d}</p></div>`).join(''),
     passou() { const m = sel; return topo('Correio') + `<div class="fzd"><h3>${esc(m.n)} passou você!</h3><div class="fzq"></div><p class="fzp">Você perdeu o 1º lugar da fase ${m.l}.</p><div class="fzl"><b>1</b>${Visual.face(m.c, m.t)}<span>${esc(m.n)}</span>${G.clock(m.ms)}</div><div class="fzl me"><b>${m.pos}</b>${Visual.face(G.save().color, 'me')}<span>${esc(G.save().name || 'Você')}</span>${G.clock(m.my)}</div></div><button class="eb g gr" data-a="busca">Buscar de volta</button><p class="fzn">Não gasta vida.</p>`; },
     ajuda: () => topo('Ajuda') + '<button class="eb az gr jgb" data-a="jogar">Como jogar</button><div class="eqm">Sua mensagem chega direto em quem faz o jogo.</div>' + CENTRAL.ajuda.map((m, k) => `<button class="msc" data-a="escreve:${k}" style="--a:${m.cor[0]};--b:${m.cor[1]};--k:${m.cor[2]}"><i class="eqr"></i><div class="ic">${im(m.img)}</div><p><strong>${m.t}</strong>${m.d}</p></button>`).join('') +
-      `<button class="eb az gr" data-a="correio">Ver respostas${novas() ? `<u>${novas()}</u>` : ''}</button>` + (CENTRAL.email ? `<div class="eqm">Ou escreva para ${esc(CENTRAL.email)}</div>` : ''),
+      `<button class="eb az gr" data-a="correio">Ver respostas${novas() ? `<u>${novas()}</u>` : ''}</button>` + (CENTRAL.email ? `<div class="eqm">Ou escreva para ${esc(CENTRAL.email)}</div>` : '') +
+      '<div class="dcs"><button data-a="doc:privacidade">Privacidade</button><button data-a="doc:regras">Regras</button></div>',
     escreve() { const m = CENTRAL.ajuda[sel]; return topo(m.t) + gde(m.img) + `<div class="ecr crr"><textarea id="ceTxt" maxlength="600" rows="6" placeholder="${m.p}">${esc(txt)}</textarea><small id="ceErro"></small></div><button class="eb g gr" data-a="manda">Enviar</button><div class="eqm">Vão junto a sua fase, a versão do jogo e o modelo do aparelho. Não escreva senhas nem dados de cartão.</div>`; },
     enviado: () => topo('Ajuda') + gde('formiga1') + '<div class="eqt">Recebemos!</div><div class="eqm">Se precisar de resposta, ela chega no seu Correio.</div><button class="eb g gr" data-a="fecha">Voltar ao jogo</button>',
     cupom: () => topo('Cupom') + gde('cupom') + '<div class="eqt">Tem um código?</div><div class="ecr crr"><input id="ceCod" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="CÓDIGO"><small id="ceErro"></small></div><button class="eb g gr" data-a="resgata">Resgatar</button>',
@@ -69,6 +70,11 @@ const Central = (() => {
   function vai(t, s) { tela = t; sel = s === undefined ? null : s; paint(true); if (t === 'passou') $('#central .fzq').append(Fases.thumb(sel.l, 12)); }
   function show(t) { $('#central').hidden = false; vai(t); if (t === 'correio') load(true); if (t === 'noticias') { const v = G.save().nw || 0, l = news(); sel = v; paint(true); if (l.length) { G.save().nw = Math.max(v, ...l.map(n => n.id)); G.persist(); barra(); } } }
   function close() { $('#central').hidden = true; }
+  // páginas de privacidade, regras e apagar conta por cima do jogo (as mesmas que ficam no site)
+  function doc(f) {
+    const el = $('#doc'); el.innerHTML = `<div class="bar"><button class="bk" aria-label="Voltar">‹</button><strong>Regras e privacidade</strong></div><iframe title="Regras e privacidade" src="${f}.html?v=${G.versao()}"></iframe>`;
+    el.querySelector('.bk').onclick = () => { G.sfx('tap'); el.hidden = true; el.innerHTML = ''; }; el.hidden = false;
+  }
   async function load(force) {
     if (off()) { if (tela === 'correio' && isOpen()) { d = 'erro'; paint(); } return; }
     if (!force && Date.now() - at < 600000) return;
@@ -103,7 +109,7 @@ const Central = (() => {
   const ACT = {
     volta() { if (tela === 'carta' || tela === 'passou') vai('correio'); else if (tela === 'escreve' || tela === 'jogar') vai('ajuda'); else ACT.fecha(); }, fecha() { close(); G.refresh(); },
     tenta() { d = null; paint(); load(true); }, correio() { show('correio'); }, escreve(k) { vai('escreve', +k); },
-    jogar: () => vai('jogar'), busca() { const m = sel; close(); G.challenge({ n: m.l, solo: true, volta: { aba: 'pod', quem: null, direto: false } }); },
+    doc, jogar: () => vai('jogar'), busca() { const m = sel; close(); G.challenge({ n: m.l, solo: true, volta: { aba: 'pod', quem: null, direto: false } }); },
     perdi(l) { const m = d.lost.find(x => x.l === +l); if (!m) return; vai('passou', m); if (!m.read) { m.read = true; G.refresh(); rpc('lost_seen', { p_level: m.l }).catch(() => { m.read = false; }); } },
     abre(id) { const m = d.mails.find(x => x.id === +id); if (!m) return; vai('carta', m); if (!m.read) { m.read = true; G.refresh(); rpc('mail_open', { p_id: m.id, p_get: false }).catch(() => { m.read = false; }); } },
     pega: (_, el) => act(async () => { const m = sel, g = await rpc('mail_open', { p_id: m.id, p_get: true }); m.got = m.read = true; if (g) await da(g, el); if (sel === m) paint(); G.refresh(); }),
@@ -129,7 +135,7 @@ const Central = (() => {
   return {
     ultima: () => news()[0] || null, presentes: () => (d && d.mails ? d.mails.filter(m => m.g && !m.got).length : 0), perdidas: () => (d && d.lost ? d.lost.filter(m => !m.read) : []),
     perdeu(l) { tela = 'passou'; $('#central').hidden = false; ACT.perdi(l); },
-    show, close, isOpen, denuncia, barra, novas, suspensa,
+    show, close, isOpen, doc, denuncia, barra, novas, suspensa,
     tick: () => { barra(); return load(false); },
     reset() { d = null; at = 0; },
     init(api) {

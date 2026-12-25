@@ -2813,8 +2813,17 @@
   $('#pfOut').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Sair da conta?', text: 'O progresso continua neste celular e guardado na conta.', buttons: [
     { label: 'Sair', onClick: async () => { hideModal(); if (!(await syncNow())) { toast('Precisa de internet para guardar antes de sair', 2200); return; } Online.signOut(); Social.reset(); Equipe.reset(); Central.reset(); Chat.reset(); Fases.reset(); Eventos.reset(); X1.reset(); save.rev = 0; save.recSent = {}; persist(); renderProf(); toast('Você saiu da conta', 1500); } },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
+  // apagar conta: 3 verificações (botão do perfil, confirmação e digitar a palavra)
+  async function apagaConta() { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Equipe.reset(); Central.reset(); Chat.reset(); Fases.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } }
+  function digitaApagar() {
+    const i = document.createElement('input'); i.className = 'nm-in'; i.maxLength = 10; i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('autocapitalize', 'characters'); i.setAttribute('aria-label', 'Digite APAGAR'); i.placeholder = 'Digite aqui';
+    const certo = () => i.value.trim().toUpperCase() === 'APAGAR';
+    showModal({ title: 'Última confirmação', text: 'Para apagar tudo, digite a palavra APAGAR.', extra: i, buttons: [
+      { label: 'Apagar para sempre', cls: 'danger', disabled: true, onClick: () => { if (certo()) apagaConta(); } }, { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] });
+    const b = $('#modal .btns .danger'); i.addEventListener('input', () => { b.disabled = !certo(); });
+  }
   $('#pfDel').addEventListener('click', () => { sfx('tap'); showModal({ title: 'Apagar meus dados?', text: 'Apaga do servidor sua conta, seu progresso guardado e seus recordes. Não dá para desfazer. O jogo neste celular continua.', buttons: [
-    { label: 'Apagar para sempre', cls: 'danger', onClick: async () => { hideModal(); try { await Online.call('delete_me', {}); Online.signOut(); save.rev = 0; save.recSent = {}; save.noSync = true; Social.reset(); Equipe.reset(); Central.reset(); Chat.reset(); Fases.reset(); Eventos.reset(); persist(); renderProf(); toast('Seus dados foram apagados', 1800); } catch (e) { toast('Não deu certo. Confira a internet e tente de novo.', 2200); } } },
+    { label: 'Quero apagar', cls: 'danger', onClick: digitaApagar },
     { label: 'Voltar', cls: 'ghost', onClick: hideModal } ] }); });
   // ---- melhores tempos da fase (na vitória) ----
   let topId = 0;
@@ -3212,7 +3221,7 @@
     play: () => playLevel(save.level), hubNow: showHubNow, sync: syncNow, soon: syncSoon, clock: fmtClock, copy: t => navigator.clipboard.writeText(t) });
   Equipe.init({ save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, free: hubFree, confetti: confettiBurst, sync: syncNow, maxLives: MAX_LIVES, lives: () => { tickLives(); return save.lives; }, copy: t => navigator.clipboard.writeText(t) });
   Fases.init({ save: () => save, persist, refresh: () => { hub.cv = null; refreshHud(); }, sfx, toast, clock: fmtClock, records: sendRecords, challenge: startChallenge, share: openShare });
-  Chat.init({ askName, save: () => save, refresh: refreshHud, sfx, toast, showModal, hideModal, sync: syncNow });
+  Chat.init({ askName, save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, sync: syncNow });
   Central.init({ save: () => save, persist, refresh: refreshHud, sfx, toast, showModal, hideModal, confetti: confettiBurst, versao: () => String(window.FMG_V || ''), svg: boosterSvg, clock: fmtClock, challenge: startChallenge, relayout: () => { hub.cv = null; } });
   Hoje.init({ save: () => save, persist, refresh: refreshHud, today: ckToday, now: colNow, online: () => ckOnline, needOnline: ckNeedOnline, sfx, toast, sync: syncSoon,
     play: () => playLevel(save.level), checkin: () => openCheckin(false), note: (ic, a, b) => msNote({ ic, small: a, t: b }) });
